@@ -12,6 +12,10 @@
     rootId: '',
     listing: null,
     clientLoading: false,
+    directoryEvents: null,
+    uploadTasks: [],
+    uploadTaskId: 0,
+    uploadRunning: false,
     initialized: false,
     loading: false
   };
@@ -33,6 +37,7 @@
     if (directoriesPanel) directoriesPanel.hidden = view !== 'directories';
     if (view === 'directories' && state.role === 'admin') refreshAdminDirectories();
     if (view === 'directories' && state.role === 'client') refreshClientDirectories();
+    if (view !== 'directories') closeDirectoryEvents();
   }
 
   function renderAdminDirectories() {
@@ -85,6 +90,38 @@
     return `${state.apiBase}/api/directories/${encodeURIComponent(state.rootId)}/download?path=${encodeURIComponent(path)}`;
   }
 
+  function closeDirectoryEvents() {
+    if (!state.directoryEvents) return;
+    state.directoryEvents.close();
+    state.directoryEvents = null;
+  }
+
+  function connectDirectoryEvents() {
+    if (!state.rootId || !state.listing || state.activeView !== 'directories') return;
+    closeDirectoryEvents();
+    const path = state.listing.path || '';
+    const url = `${state.apiBase}/api/directories/${encodeURIComponent(state.rootId)}/events${directoryPathQuery(path)}`;
+    const events = new EventSource(url);
+    state.directoryEvents = events;
+    events.addEventListener('share-stopped', () => {
+      if (state.directoryEvents !== events) return;
+      closeDirectoryEvents();
+      notify(t('shareEnded'), 'warning');
+    });
+    events.addEventListener('directory-error', (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        notify(data.error || t('directoryReadFailed'));
+      } catch (_) {
+        notify(t('directoryReadFailed'));
+      }
+    });
+    events.onmessage = () => {
+      if (state.directoryEvents !== events || state.clientLoading) return;
+      loadClientEntries(path, { reconnect: false });
+    };
+  }
+
   function renderClientDirectories() {
     const root = $('directoryExplorer');
     if (!root) return;
@@ -122,6 +159,7 @@
         <select id="directoryRootSelect" class="directory-root-select" aria-label="${t('chooseDirectory')}">${rootOptions}</select>
         <button type="button" class="directory-toolbar-button" data-directory-action="refresh">↻ ${t('refreshPage')}</button>
         <button type="button" class="directory-toolbar-button primary" data-directory-action="upload">↑ ${t('directoryUpload')}</button>
+        <input id="directoryFileInput" type="file" multiple hidden>
       </div>
       <div class="directory-breadcrumbs">${renderBreadcrumbs(listing)}</div>
       <div class="directory-browser-table" role="table" aria-label="${t('directoryBrowse')}">
@@ -129,7 +167,14 @@
         ${parent}${entries}
       </div>
       <div class="directory-browser-footer"><span>● ${listing.entries.length} ${t('directoryItems')} · ${t('directoryLive')}</span><span>${availableRoots.length} ${t('directoryRoots')}</span></div>
+      ${renderUploadTray()}
     `;
+  }
+
+  function renderUploadTray() {
+    const visible = state.uploadTasks.filter((task) => task.status !== 'completed' || !task.dismissed);
+    if (!visible.length) return '';
+    return `<section class="directory-upload-tray" aria-live="polite"><div class="directory-upload-head"><strong>${t('directoryUploadQueue')}</strong><button type="button" data-directory-action="upload-clear" aria-label="${t('close')}">×</button></div>${visible.map((task) => `<div class="directory-upload-task"><div class="directory-upload-task-top"><span>${escapeHtml(task.name)}</span><span>${task.status === 'uploading' ? `${task.percent}%` : escapeHtml(task.statusText)}</span></div><progress max="100" value="${task.percent}"></progress>${task.status === 'failed' ? `<button type="button" class="directory-upload-retry" data-directory-action="upload-retry" data-upload-id="${task.id}">${t('directoryRetry')}</button>` : ''}</div>`).join('')}</section>`;
   }
 
   function renderBreadcrumbs(listing) {
@@ -159,12 +204,13 @@
     await loadClientEntries(state.listing?.path || '');
   }
 
-  async function loadClientEntries(path) {
+  async function loadClientEntries(path, options = {}) {
     if (!state.rootId || state.clientLoading) return;
     state.clientLoading = true;
     try {
       state.listing = await request(`/api/directories/${encodeURIComponent(state.rootId)}/entries${directoryPathQuery(path)}`);
       renderClientDirectories();
+      if (options.reconnect !== false) connectDirectoryEvents();
     } catch (error) {
       state.listing = null;
       renderClientDirectories();
@@ -184,12 +230,86 @@
     }
   }
 
+  function pumpDirectoryUploads() {
+    if (state.uploadRunning) return;
+    const task = state.uploadTasks.find((item) => item.status === 'queued');
+    if (!task) {
+      renderClientDirectories();
+      return;
+    }
+    state.uploadRunning = true;
+    task.status = 'uploading';
+    task.statusText = t('directoryUploading');
+    const xhr = new XMLHttpRequest();
+    task.xhr = xhr;
+    xhr.upload.onprogress = (event) => {
+      if (!event.lengthComputable) return;
+      task.percent = Math.min(99, Math.floor(event.loaded / event.total * 100));
+      renderClientDirectories();
+    };
+    xhr.onload = () => {
+      let data = null;
+      try { data = JSON.parse(xhr.responseText); } catch (_) {}
+      if (xhr.status >= 200 && xhr.status < 300 && data?.entries) {
+        task.status = 'completed';
+        task.percent = 100;
+        task.statusText = t('directoryUploadDone');
+        if (state.listing?.path === task.path && state.rootId === task.rootId) {
+          state.listing = data;
+        }
+      } else {
+        task.status = 'failed';
+        task.statusText = data?.error || t('directoryUploadFailed');
+      }
+      task.xhr = null;
+      state.uploadRunning = false;
+      renderClientDirectories();
+      pumpDirectoryUploads();
+    };
+    xhr.onerror = () => {
+      task.status = 'failed';
+      task.statusText = t('directoryUploadFailed');
+      task.xhr = null;
+      state.uploadRunning = false;
+      renderClientDirectories();
+      pumpDirectoryUploads();
+    };
+    xhr.open('POST', `${state.apiBase}/api/directories/${encodeURIComponent(task.rootId)}/upload${directoryPathQuery(task.path)}`);
+    const formData = new FormData();
+    formData.append('file', task.file, task.name);
+    xhr.send(formData);
+  }
+
+  function uploadDirectoryFiles(files) {
+    const targetPath = state.listing?.path || '';
+    const rootId = state.rootId;
+    Array.from(files || []).filter((file) => file?.size > 0).forEach((file) => {
+      state.uploadTasks.push({
+        id: String(++state.uploadTaskId),
+        rootId,
+        path: targetPath,
+        file,
+        name: file.name || 'file',
+        percent: 0,
+        status: 'queued',
+        statusText: t('uploadQueued'),
+        dismissed: false,
+        xhr: null
+      });
+    });
+    renderClientDirectories();
+    pumpDirectoryUploads();
+  }
+
   function bindClientExplorer() {
     $('directoryExplorer')?.addEventListener('change', (event) => {
       if (event.target.id !== 'directoryRootSelect') return;
       state.rootId = event.target.value;
       state.listing = null;
       loadClientEntries('').catch((error) => notify(error?.message || String(error)));
+    });
+    $('directoryExplorer')?.addEventListener('change', (event) => {
+      if (event.target.id === 'directoryFileInput') uploadDirectoryFiles(event.target.files);
     });
     $('directoryExplorer')?.addEventListener('dblclick', (event) => {
       const row = event.target.closest('[data-directory-kind="directory"]');
@@ -205,7 +325,21 @@
       if (type === 'navigate' || type === 'back') loadClientEntries(action.dataset.directoryPath || action.closest('[data-directory-path]')?.dataset.directoryPath || '');
       if (type === 'enter') loadClientEntries(action.closest('[data-directory-path]')?.dataset.directoryPath || '');
       if (type === 'download') window.location.href = clientDownloadUrl(action.closest('[data-directory-path]')?.dataset.directoryPath || '');
-      if (type === 'upload') notify(t('directoryUploadComingSoon'), 'info');
+      if (type === 'upload') $('directoryFileInput')?.click();
+      if (type === 'upload-retry') {
+        const task = state.uploadTasks.find((item) => item.id === action.dataset.uploadId);
+        if (task) {
+          task.status = 'queued';
+          task.percent = 0;
+          task.statusText = t('uploadQueued');
+          task.dismissed = false;
+          pumpDirectoryUploads();
+        }
+      }
+      if (type === 'upload-clear') {
+        state.uploadTasks = state.uploadTasks.filter((item) => item.status === 'queued' || item.status === 'uploading');
+        renderClientDirectories();
+      }
     });
   }
 

@@ -1082,6 +1082,16 @@ button.danger:hover {
 .directory-entry-unavailable { opacity: .58; }
 .directory-browser-footer { display: flex; justify-content: space-between; gap: 12px; margin-top: 10px; color: var(--muted); font-size: 12px; }
 .directory-explorer { min-width: 0; }
+.directory-upload-tray { margin-top: 14px; padding: 12px; border: 1px solid var(--accent-soft-border); border-radius: 8px; background: var(--surface-soft); }
+.directory-upload-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; font-size: 12px; }
+.directory-upload-head button { width: auto; min-height: 24px; padding: 0 4px; color: var(--muted); background: transparent; font-size: 18px; }
+.directory-upload-task { display: grid; gap: 5px; padding-top: 8px; border-top: 1px solid var(--line); }
+.directory-upload-task + .directory-upload-task { margin-top: 8px; }
+.directory-upload-task-top { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; }
+.directory-upload-task-top span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.directory-upload-task-top span:last-child { flex: 0 0 auto; color: var(--muted); }
+.directory-upload-task progress { width: 100%; height: 5px; accent-color: var(--accent); }
+.directory-upload-retry { justify-self: start; width: auto; min-height: 26px; padding: 3px 8px; border: 1px solid var(--accent-soft-border); border-radius: 6px; color: var(--accent); background: var(--surface-accent); font-size: 11px; }
 .server-stopped .content-tabs, .server-ui-hiding .content-tabs, .server-ui-revealing .content-tabs { opacity: 0; visibility: hidden; pointer-events: none; }
 .directory-panel[hidden], .content-view-panel[hidden] { display: none !important; }
 

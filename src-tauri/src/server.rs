@@ -357,6 +357,11 @@ fn client_router(state: AppState) -> Router {
         .route("/api/directories", get(directory_roots))
         .route("/api/directories/:id/entries", get(directory_entries))
         .route("/api/directories/:id/download", get(download_directory))
+        .route("/api/directories/:id/events", get(directory_events))
+        .route(
+            "/api/directories/:id/upload",
+            post(directory_upload).layer(DefaultBodyLimit::max(MAX_UPLOAD_BYTES)),
+        )
         .route("/api/share-info", get(share_info))
         .route("/api/events", get(sse_events))
         .route("/api/download-events", get(download_events))
@@ -628,6 +633,111 @@ async fn download_directory(
         }
     };
     Ok((response_headers, Body::from_stream(stream)).into_response())
+}
+
+async fn directory_upload(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<DirectoryPathQuery>,
+    mut multipart: Multipart,
+) -> AppResult<Json<crate::directories::DirectoryListing>> {
+    let relative_path = query.path.as_deref().unwrap_or("");
+    let resolved = state
+        .directories
+        .resolve(&id, relative_path)
+        .await
+        .map_err(directory_error)?;
+    let metadata = fs::metadata(&resolved.absolute).await.map_err(AppError::from)?;
+    if !metadata.is_dir() {
+        return Err(AppError::bad_request("当前路径不是目录"));
+    }
+
+    let mut pending_uploads = Vec::new();
+    while let Some(field) = multipart.next_field().await? {
+        if field.name().unwrap_or_default() != "file" {
+            continue;
+        }
+        let filename = field
+            .file_name()
+            .map(safe_name)
+            .unwrap_or_else(|| "file".to_string());
+        let upload = create_upload_temp_file(state.upload_temp_dir.path()).await?;
+        let mut pending = PendingUpload::new(upload.0);
+        let mut file = upload.1;
+        let mut field = field;
+        while let Some(chunk) = field.chunk().await? {
+            file.write_all(&chunk).await?;
+        }
+        file.flush().await?;
+        file.sync_all().await?;
+        drop(file);
+
+        let stored = persist_upload_without_overwrite(
+            &pending.temp_path,
+            &resolved.absolute,
+            &filename,
+        )
+        .await?;
+        pending.final_path = Some(stored);
+        fs::remove_file(&pending.temp_path).await?;
+        pending.temp_path = PathBuf::new();
+        pending_uploads.push(pending);
+    }
+
+    if pending_uploads.is_empty() {
+        return Err(AppError::bad_request(tr("please_select_file", &[])));
+    }
+    for pending in &mut pending_uploads {
+        pending.commit();
+    }
+
+    state
+        .directories
+        .list_entries(&id, relative_path)
+        .await
+        .map(Json)
+        .map_err(directory_error)
+}
+
+async fn directory_events(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<DirectoryPathQuery>,
+) -> Sse<impl futures_core::Stream<Item = Result<axum::response::sse::Event, std::convert::Infallible>>>
+{
+    let path = query.path.unwrap_or_default();
+    let mut stopped = state.share_stopped.subscribe();
+    let stream = stream! {
+        let mut last_snapshot: Option<String> = None;
+        let mut interval = tokio::time::interval(Duration::from_secs(1));
+        yield Ok(axum::response::sse::Event::default().data("{}"));
+        loop {
+            tokio::select! {
+                biased;
+                _ = stopped.changed() => {
+                    yield Ok(share_stopped_event());
+                    break;
+                }
+                _ = interval.tick() => {
+                    match state.directories.list_entries(&id, &path).await {
+                        Ok(listing) => {
+                            let snapshot = serde_json::to_string(&listing.entries).unwrap_or_default();
+                            if last_snapshot.as_ref() != Some(&snapshot) {
+                                last_snapshot = Some(snapshot);
+                                yield Ok(axum::response::sse::Event::default().data("{}"));
+                            }
+                        }
+                        Err(error) => {
+                            yield Ok(axum::response::sse::Event::default()
+                                .event("directory-error")
+                                .json_data(serde_json::json!({"error": error.message})).unwrap());
+                        }
+                    }
+                }
+            }
+        }
+    };
+    Sse::new(stream).keep_alive(KeepAlive::default())
 }
 
 fn directory_error(error: DirectoryError) -> AppError {
