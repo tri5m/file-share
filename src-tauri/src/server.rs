@@ -37,6 +37,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 use crate::assets;
+use crate::directories::{DirectoryManager, PublicDirectory};
 use crate::downloads::{
     broadcast_download_events, download_snapshot, mark_download_started, record_download_bytes,
     update_download_speeds, DownloadProgress, DownloadPublicItem, DownloadSession,
@@ -60,6 +61,7 @@ pub(crate) struct AppState {
     share_stopped: watch::Sender<bool>,
     pub(crate) download_events: broadcast::Sender<Vec<DownloadPublicItem>>,
     pub(crate) downloads: Arc<Mutex<HashMap<String, DownloadProgress>>>,
+    pub(crate) directories: DirectoryManager,
 }
 
 #[derive(Debug, Serialize, Clone)]
@@ -252,6 +254,9 @@ pub async fn start(port: u16) -> Result<ServerInfo, String> {
         .await
         .map_err(|error| error.to_string())?;
     let upload_temp_dir = create_upload_temp_dir(&data_dir).map_err(|error| error.to_string())?;
+    let directories = DirectoryManager::load(&data_dir)
+        .await
+        .map_err(|error| error.to_string())?;
 
     let lan_addresses = lan_ipv4_addresses();
     let lan_ip = lan_addresses
@@ -273,6 +278,7 @@ pub async fn start(port: u16) -> Result<ServerInfo, String> {
         share_stopped: watch::channel(false).0,
         download_events: download_events_sender,
         downloads: Arc::new(Mutex::new(HashMap::new())),
+        directories,
     };
     let (download_shutdown_tx, mut download_shutdown_rx) = oneshot::channel::<()>();
     let download_state = state.clone();
@@ -396,6 +402,28 @@ pub async fn add_admin_local_files(paths: Vec<PathBuf>) -> Result<usize, String>
     add_local_file_paths(&state, paths)
         .await
         .map(|items| items.len())
+        .map_err(|error| error.message)
+}
+
+pub async fn list_admin_directories() -> Result<Vec<PublicDirectory>, String> {
+    Ok(running_state().await?.directories.list().await)
+}
+
+pub async fn add_admin_directory(path: PathBuf) -> Result<PublicDirectory, String> {
+    running_state()
+        .await?
+        .directories
+        .add(path)
+        .await
+        .map_err(|error| error.message)
+}
+
+pub async fn remove_admin_directory(id: &str) -> Result<(), String> {
+    running_state()
+        .await?
+        .directories
+        .remove(id)
+        .await
         .map_err(|error| error.message)
 }
 
@@ -1363,6 +1391,7 @@ mod tests {
             share_stopped: watch::channel(false).0,
             download_events,
             downloads: Arc::new(Mutex::new(HashMap::new())),
+            directories: DirectoryManager::empty_for_test(dir),
         }
     }
 

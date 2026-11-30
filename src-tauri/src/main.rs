@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod assets;
+mod directories;
 mod downloads;
 mod localization;
 mod network;
@@ -114,6 +115,30 @@ fn pick_admin_files() -> Result<Vec<String>, String> {
         .map(PathBuf::into_os_string)
         .map(|value| value.to_string_lossy().to_string())
         .collect())
+}
+
+#[tauri::command]
+fn pick_admin_directory() -> Result<Option<String>, String> {
+    let directory = rfd::FileDialog::new()
+        .set_title("选择要共享的目录")
+        .set_directory(dirs::home_dir().unwrap_or_else(std::env::temp_dir))
+        .pick_folder();
+    Ok(directory.map(|path| path.to_string_lossy().to_string()))
+}
+
+#[tauri::command]
+async fn add_admin_directory(path: String) -> Result<directories::PublicDirectory, String> {
+    server::add_admin_directory(PathBuf::from(path)).await
+}
+
+#[tauri::command]
+async fn remove_admin_directory(id: String) -> Result<(), String> {
+    server::remove_admin_directory(&id).await
+}
+
+#[tauri::command]
+async fn list_admin_directories() -> Result<Vec<directories::PublicDirectory>, String> {
+    server::list_admin_directories().await
 }
 
 #[tauri::command]
@@ -415,6 +440,10 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             pick_admin_files,
+            pick_admin_directory,
+            add_admin_directory,
+            remove_admin_directory,
+            list_admin_directories,
             add_admin_local_files,
             publish_admin_text,
             update_admin_text,
