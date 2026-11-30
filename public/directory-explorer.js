@@ -11,11 +11,13 @@
     roots: [],
     rootId: '',
     listing: null,
+    clientError: '',
     clientLoading: false,
     directoryEvents: null,
     uploadTasks: [],
     uploadTaskId: 0,
     uploadRunning: false,
+    shareEnded: false,
     initialized: false,
     loading: false
   };
@@ -105,6 +107,7 @@
     state.directoryEvents = events;
     events.addEventListener('share-stopped', () => {
       if (state.directoryEvents !== events) return;
+      state.shareEnded = true;
       closeDirectoryEvents();
       notify(t('shareEnded'), 'warning');
     });
@@ -127,6 +130,14 @@
     if (!root) return;
     if (!state.roots.length) {
       root.innerHTML = `<div class="directory-empty"><strong>${t('directoryEmpty')}</strong><p>${t('directoryEmptyHint')}</p></div>`;
+      return;
+    }
+    if (!state.roots.some((item) => item.available)) {
+      root.innerHTML = `<div class="directory-empty"><strong>${t('directoryUnavailableAll')}</strong><p>${t('directoryUnavailableAllHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
+      return;
+    }
+    if (state.clientError) {
+      root.innerHTML = `<div class="directory-empty"><strong>${escapeHtml(state.clientError)}</strong><p>${t('directoryRetryHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
       return;
     }
     if (!state.listing) {
@@ -158,7 +169,7 @@
       <div class="directory-browser-toolbar">
         <select id="directoryRootSelect" class="directory-root-select" aria-label="${t('chooseDirectory')}">${rootOptions}</select>
         <button type="button" class="directory-toolbar-button" data-directory-action="refresh">↻ ${t('refreshPage')}</button>
-        <button type="button" class="directory-toolbar-button primary" data-directory-action="upload">↑ ${t('directoryUpload')}</button>
+        <button type="button" class="directory-toolbar-button primary" data-directory-action="upload"${state.shareEnded ? ' disabled' : ''}>↑ ${t('directoryUpload')}</button>
         <input id="directoryFileInput" type="file" multiple hidden>
       </div>
       <div class="directory-breadcrumbs">${renderBreadcrumbs(listing)}</div>
@@ -189,6 +200,7 @@
   }
 
   async function loadClientRoots() {
+    state.clientError = '';
     state.roots = await request('/api/directories');
     const first = state.roots.find((item) => item.available) || state.roots[0];
     if (!first) {
@@ -207,14 +219,15 @@
   async function loadClientEntries(path, options = {}) {
     if (!state.rootId || state.clientLoading) return;
     state.clientLoading = true;
+    state.clientError = '';
     try {
       state.listing = await request(`/api/directories/${encodeURIComponent(state.rootId)}/entries${directoryPathQuery(path)}`);
       renderClientDirectories();
       if (options.reconnect !== false) connectDirectoryEvents();
     } catch (error) {
       state.listing = null;
+      state.clientError = error?.message || String(error) || t('directoryReadFailed');
       renderClientDirectories();
-      notify(error?.message || String(error));
     } finally {
       state.clientLoading = false;
     }
@@ -226,7 +239,8 @@
       if (!state.roots.length) await loadClientRoots();
       else await loadClientEntries(state.listing?.path || '');
     } catch (error) {
-      notify(error?.message || String(error));
+      state.clientError = error?.message || String(error) || t('directoryReadFailed');
+      renderClientDirectories();
     }
   }
 
@@ -404,8 +418,10 @@
       renderAdminDirectories();
     },
     setServerRunning(running) {
-      state.serverRunning = Boolean(running);
-      if (state.serverRunning && state.activeView === 'directories') refreshAdminDirectories();
+      const next = Boolean(running);
+      const changed = state.serverRunning !== next;
+      state.serverRunning = next;
+      if (changed && state.serverRunning && state.activeView === 'directories') refreshAdminDirectories();
     },
     refresh() {
       return refreshAdminDirectories();

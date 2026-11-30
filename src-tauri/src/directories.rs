@@ -54,7 +54,7 @@ impl DirectoryError {
         }
     }
 
-    fn from_io(error: std::io::Error, context: &str) -> Self {
+    pub(crate) fn from_io(error: std::io::Error, context: &str) -> Self {
         match error.kind() {
             std::io::ErrorKind::NotFound => Self::not_found(format!("{context}: 目录不存在")),
             std::io::ErrorKind::PermissionDenied => {
@@ -200,22 +200,27 @@ impl DirectoryManager {
             available: true,
         };
         entries.push(entry);
-        persist_entries(&self.data_path, &self.backup_path, &entries)
-            .await
-            .map_err(|error| DirectoryError::read_failed(format!("目录配置保存失败: {error}")))?;
+        if let Err(error) = persist_entries(&self.data_path, &self.backup_path, &entries).await {
+            entries.pop();
+            return Err(DirectoryError::read_failed(format!("目录配置保存失败: {error}")));
+        }
         Ok(public)
     }
 
     pub async fn remove(&self, id: &str) -> Result<(), DirectoryError> {
         let mut entries = self.entries.lock().await;
         let before = entries.len();
+        let removed = entries.iter().find(|entry| entry.id == id).cloned();
         entries.retain(|entry| entry.id != id);
         if entries.len() == before {
             return Err(DirectoryError::not_found("共享目录不存在"));
         }
-        persist_entries(&self.data_path, &self.backup_path, &entries)
-            .await
-            .map_err(|error| DirectoryError::read_failed(format!("目录配置保存失败: {error}")))?;
+        if let Err(error) = persist_entries(&self.data_path, &self.backup_path, &entries).await {
+            if let Some(entry) = removed {
+                entries.push(entry);
+            }
+            return Err(DirectoryError::read_failed(format!("目录配置保存失败: {error}")));
+        }
         Ok(())
     }
 

@@ -665,12 +665,18 @@ async fn directory_upload(
         let mut pending = PendingUpload::new(upload.0);
         let mut file = upload.1;
         let mut field = field;
+        let mut size = 0_u64;
         while let Some(chunk) = field.chunk().await? {
+            size += chunk.len() as u64;
             file.write_all(&chunk).await?;
         }
         file.flush().await?;
         file.sync_all().await?;
         drop(file);
+
+        if size == 0 {
+            continue;
+        }
 
         let stored = persist_upload_without_overwrite(
             &pending.temp_path,

@@ -1054,6 +1054,7 @@ button.danger:hover {
 .directory-actions button { width: auto; min-height: 28px; padding: 3px 9px; font-size: 12px; }
 .directory-empty { padding: 30px 0; color: var(--muted); text-align: center; font-size: 13px; }
 .directory-empty p { margin: 7px 0 0; color: var(--muted); font-size: 12px; }
+.directory-retry-button { width: auto; margin-top: 14px; }
 .directory-browser-head { margin-bottom: 12px; }
 .directory-browser-head h2 { margin: 0; font-size: 18px; }
 .directory-browser-head p { margin-top: 5px; color: var(--muted); font-size: 13px; }
