@@ -37,7 +37,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 use crate::assets;
-use crate::directories::{DirectoryManager, DirectoryError, PublicDirectory};
+use crate::directories::{AdminDirectory, DirectoryManager, DirectoryError, PublicDirectory};
 use crate::downloads::{
     broadcast_download_events, download_snapshot, mark_download_started, record_download_bytes,
     update_download_speeds, DownloadProgress, DownloadPublicItem, DownloadSession,
@@ -427,8 +427,8 @@ pub async fn add_admin_local_files(paths: Vec<PathBuf>) -> Result<usize, String>
         .map_err(|error| error.message)
 }
 
-pub async fn list_admin_directories() -> Result<Vec<PublicDirectory>, String> {
-    Ok(running_state().await?.directories.list().await)
+pub async fn list_admin_directories() -> Result<Vec<AdminDirectory>, String> {
+    Ok(running_state().await?.directories.list_admin().await)
 }
 
 pub async fn add_admin_directory(path: PathBuf) -> Result<PublicDirectory, String> {

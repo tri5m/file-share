@@ -143,7 +143,7 @@ async fn reveal_admin_directory(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-async fn list_admin_directories() -> Result<Vec<directories::PublicDirectory>, String> {
+async fn list_admin_directories() -> Result<Vec<directories::AdminDirectory>, String> {
     server::list_admin_directories().await
 }
 

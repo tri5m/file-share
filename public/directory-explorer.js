@@ -52,7 +52,7 @@
         <div class="directory-icon" aria-hidden="true">📁</div>
         <div class="directory-main">
           <strong>${escapeHtml(directory.name)}</strong>
-          <small>${escapeHtml(directory.available ? t('directoryAvailable') : t('directoryUnavailable'))}</small>
+          <small>${escapeHtml(directory.path)} · ${escapeHtml(directory.available ? t('directoryAvailable') : t('directoryUnavailable'))}</small>
         </div>
         <div class="directory-actions">
           <button class="secondary" type="button" data-directory-action="reveal" data-directory-id="${escapeHtml(directory.id)}">${t('directoryOpenLocation')}</button>

@@ -85,6 +85,15 @@ pub struct PublicDirectory {
 
 #[derive(Debug, Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
+pub struct AdminDirectory {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub available: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
 pub struct PublicDirectoryEntry {
     pub name: String,
     pub kind: String,
@@ -163,6 +172,19 @@ impl DirectoryManager {
             });
         }
         directories
+    }
+
+    pub async fn list_admin(&self) -> Vec<AdminDirectory> {
+        let entries = self.entries.lock().await.clone();
+        entries
+            .into_iter()
+            .map(|entry| AdminDirectory {
+                id: entry.id,
+                name: entry.name,
+                available: Path::new(&entry.path).is_dir(),
+                path: entry.path,
+            })
+            .collect()
     }
 
     pub async fn add(&self, path: PathBuf) -> Result<PublicDirectory, DirectoryError> {
