@@ -1506,7 +1506,7 @@
       state.role = options.role;
       state.isTauri = Boolean(window.__TAURI_INTERNALS__) || Boolean(window.__TAURI__) || window.location.hostname === 'tauri.localhost';
       state.apiBase = options.apiBase || '';
-      window.FileShareDirectories?.init({ role: state.role, isTauri: state.isTauri });
+      window.FileShareDirectories?.init({ role: state.role, isTauri: state.isTauri, apiBase: state.apiBase });
       bindQrPreview();
       bindForms();
       bindUploads();

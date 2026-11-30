@@ -9,7 +9,7 @@ use std::{
 use async_stream::stream;
 use axum::{
     body::{Body, Bytes},
-    extract::{DefaultBodyLimit, Multipart, Path as AxumPath, State},
+    extract::{DefaultBodyLimit, Multipart, Path as AxumPath, Query, State},
     http::{
         header::{
             ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
@@ -37,7 +37,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 use crate::assets;
-use crate::directories::{DirectoryManager, PublicDirectory};
+use crate::directories::{DirectoryManager, DirectoryError, PublicDirectory};
 use crate::downloads::{
     broadcast_download_events, download_snapshot, mark_download_started, record_download_bytes,
     update_download_speeds, DownloadProgress, DownloadPublicItem, DownloadSession,
@@ -137,6 +137,11 @@ struct TextPayload {
     content: String,
 }
 
+#[derive(Deserialize)]
+struct DirectoryPathQuery {
+    path: Option<String>,
+}
+
 struct PendingUpload {
     temp_path: PathBuf,
     final_path: Option<PathBuf>,
@@ -197,6 +202,14 @@ impl AppError {
     fn not_found(message: impl Into<String>) -> Self {
         Self {
             status: StatusCode::NOT_FOUND,
+            message: message.into(),
+            headers: HeaderMap::new(),
+        }
+    }
+
+    fn forbidden(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
             message: message.into(),
             headers: HeaderMap::new(),
         }
@@ -341,6 +354,9 @@ fn client_router(state: AppState) -> Router {
         .route("/i18n.js", get(assets::i18n_js))
         .route("/styles.css", get(assets::styles_css))
         .route("/api/items", get(items))
+        .route("/api/directories", get(directory_roots))
+        .route("/api/directories/:id/entries", get(directory_entries))
+        .route("/api/directories/:id/download", get(download_directory))
         .route("/api/share-info", get(share_info))
         .route("/api/events", get(sse_events))
         .route("/api/download-events", get(download_events))
@@ -503,6 +519,124 @@ pub async fn item_file_path(id: &str) -> Result<PathBuf, String> {
 
 async fn items(State(state): State<AppState>) -> AppResult<Json<Vec<PublicItem>>> {
     Ok(Json(public_items(&read_items(&state).await?)))
+}
+
+async fn directory_roots(State(state): State<AppState>) -> AppResult<Json<Vec<PublicDirectory>>> {
+    Ok(Json(state.directories.list().await))
+}
+
+async fn directory_entries(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<DirectoryPathQuery>,
+) -> AppResult<Json<crate::directories::DirectoryListing>> {
+    state
+        .directories
+        .list_entries(&id, query.path.as_deref().unwrap_or(""))
+        .await
+        .map(Json)
+        .map_err(directory_error)
+}
+
+async fn download_directory(
+    State(state): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Query(query): Query<DirectoryPathQuery>,
+    headers: HeaderMap,
+) -> AppResult<Response> {
+    let resolved = state
+        .directories
+        .resolve(&id, query.path.as_deref().unwrap_or(""))
+        .await
+        .map_err(directory_error)?;
+    let mut file = File::open(&resolved.absolute)
+        .await
+        .map_err(|error| directory_error(DirectoryError::from_io(error, "文件")))?;
+    let metadata = file.metadata().await.map_err(AppError::from)?;
+    if !metadata.is_file() {
+        return Err(AppError::bad_request("目录不能下载"));
+    }
+    let file_size = metadata.len();
+    let name = resolved
+        .absolute
+        .file_name()
+        .and_then(|value| value.to_str())
+        .unwrap_or("download")
+        .to_string();
+    let range = parse_range_header(headers.get(RANGE), file_size)?;
+    let mut response_headers = HeaderMap::new();
+    response_headers.insert(ACCEPT_RANGES, HeaderValue::from_static("bytes"));
+    response_headers.insert(
+        CONTENT_TYPE,
+        HeaderValue::from_str(
+            mime_guess::from_path(&resolved.absolute)
+                .first_raw()
+                .unwrap_or("application/octet-stream"),
+        )
+        .unwrap_or_else(|_| HeaderValue::from_static("application/octet-stream")),
+    );
+    response_headers.insert(
+        CONTENT_DISPOSITION,
+        HeaderValue::from_str(&format!(
+            "attachment; filename=\"{}\"; filename*=UTF-8''{}",
+            ascii_fallback_name(&name),
+            urlencoding::encode(&name)
+        ))
+        .unwrap(),
+    );
+
+    if let Some((start, end)) = range {
+        let length = end - start + 1;
+        file.seek(std::io::SeekFrom::Start(start)).await?;
+        response_headers.insert(CONTENT_LENGTH, HeaderValue::from_str(&length.to_string()).unwrap());
+        response_headers.insert(
+            CONTENT_RANGE,
+            HeaderValue::from_str(&format!("bytes {start}-{end}/{file_size}")).unwrap(),
+        );
+        let stream = stream! {
+            let mut reader = file.take(length);
+            let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
+            loop {
+                let read = match reader.read(&mut buffer).await {
+                    Ok(read) => read,
+                    Err(error) => {
+                        yield Err::<Bytes, std::io::Error>(error);
+                        break;
+                    }
+                };
+                if read == 0 { break; }
+                yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read]));
+            }
+        };
+        return Ok((StatusCode::PARTIAL_CONTENT, response_headers, Body::from_stream(stream)).into_response());
+    }
+
+    response_headers.insert(CONTENT_LENGTH, HeaderValue::from_str(&file_size.to_string()).unwrap());
+    let stream = stream! {
+        let mut reader = file;
+        let mut buffer = vec![0u8; DOWNLOAD_BUFFER_BYTES];
+        loop {
+            let read = match reader.read(&mut buffer).await {
+                Ok(read) => read,
+                Err(error) => {
+                    yield Err::<Bytes, std::io::Error>(error);
+                    break;
+                }
+            };
+            if read == 0 { break; }
+            yield Ok::<Bytes, std::io::Error>(Bytes::copy_from_slice(&buffer[..read]));
+        }
+    };
+    Ok((response_headers, Body::from_stream(stream)).into_response())
+}
+
+fn directory_error(error: DirectoryError) -> AppError {
+    match error.code {
+        "directory_not_found" => AppError::not_found(error.message),
+        "directory_permission_denied" => AppError::forbidden(error.message),
+        "directory_path_invalid" | "directory_not_a_folder" => AppError::bad_request(error.message),
+        _ => AppError::internal(error.message),
+    }
 }
 
 async fn share_info(State(state): State<AppState>) -> AppResult<Json<serde_json::Value>> {
@@ -1669,6 +1803,73 @@ mod tests {
         add_local_file_paths(&state, vec![source.clone()]).await.unwrap();
         fs::remove_file(source).await.unwrap();
         assert!(!public_items(&read_items(&state).await.unwrap())[0].exists);
+    }
+
+    #[tokio::test]
+    async fn directory_listing_exposes_hidden_files_and_rejects_traversal() {
+        let dir = test_dir("directory-listing");
+        fs::create_dir_all(&dir).await.unwrap();
+        let root = dir.join("shared");
+        fs::create_dir_all(root.join("nested")).await.unwrap();
+        fs::write(root.join(".hidden"), b"hidden").await.unwrap();
+        fs::write(root.join("nested").join("file.txt"), b"file").await.unwrap();
+        let state = test_state(&dir);
+        let directory = state.directories.add(root).await.unwrap();
+        let app = client_router(state.clone());
+
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/directories/{}/entries", directory.id))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let listing: crate::directories::DirectoryListing = serde_json::from_slice(&body).unwrap();
+        assert!(listing.entries.iter().any(|entry| entry.name == ".hidden"));
+        assert!(listing.entries.iter().any(|entry| entry.name == "nested"));
+
+        let response = app
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/directories/{}/entries?path=../outside", directory.id))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    }
+
+    #[tokio::test]
+    async fn directory_download_supports_range_requests() {
+        let dir = test_dir("directory-download");
+        fs::create_dir_all(&dir).await.unwrap();
+        let root = dir.join("shared");
+        fs::create_dir_all(&root).await.unwrap();
+        fs::write(root.join("range.txt"), b"0123456789").await.unwrap();
+        let state = test_state(&dir);
+        let directory = state.directories.add(root).await.unwrap();
+        let response = client_router(state).oneshot(
+            Request::builder()
+                .uri(format!(
+                    "/api/directories/{}/download?path=range.txt",
+                    directory.id
+                ))
+                .header(RANGE, "bytes=2-5")
+                .body(Body::empty())
+                .unwrap(),
+        ).await.unwrap();
+        assert_eq!(response.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(response.headers()[CONTENT_RANGE], "bytes 2-5/10");
+        let body = axum::body::to_bytes(response.into_body(), 1024).await.unwrap();
+        assert_eq!(&body[..], b"2345");
     }
 
     #[tokio::test]

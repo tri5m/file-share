@@ -83,6 +83,26 @@ pub struct PublicDirectory {
     pub available: bool,
 }
 
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct PublicDirectoryEntry {
+    pub name: String,
+    pub kind: String,
+    pub path: String,
+    pub size: u64,
+    pub modified_at: Option<String>,
+    pub available: bool,
+}
+
+#[derive(Debug, Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct DirectoryListing {
+    pub directory: PublicDirectory,
+    pub path: String,
+    pub parent_path: Option<String>,
+    pub entries: Vec<PublicDirectoryEntry>,
+}
+
 #[derive(Debug, Clone)]
 pub struct DirectoryEvent {
     pub directory_id: String,
@@ -208,6 +228,50 @@ impl DirectoryManager {
             .ok_or_else(|| DirectoryError::not_found("共享目录不存在"))
     }
 
+    pub async fn list_entries(
+        &self,
+        id: &str,
+        relative_path: &str,
+    ) -> Result<DirectoryListing, DirectoryError> {
+        let resolved = self.resolve(id, relative_path).await?;
+        let metadata = fs::metadata(&resolved.absolute)
+            .await
+            .map_err(|error| DirectoryError::from_io(error, "目录内容"))?;
+        if !metadata.is_dir() {
+            return Err(DirectoryError::not_folder("当前路径不是目录"));
+        }
+
+        let entries = read_directory_entries(&resolved.root, &resolved.absolute).await?;
+        let path = relative_string(&resolved.relative);
+        let parent_path = resolved
+            .relative
+            .parent()
+            .and_then(|parent| {
+                let value = relative_string(parent);
+                if value.is_empty() { None } else { Some(value) }
+            });
+        let directory = self
+            .public_directory(id)
+            .await
+            .ok_or_else(|| DirectoryError::not_found("共享目录不存在"))?;
+
+        Ok(DirectoryListing {
+            directory,
+            path,
+            parent_path,
+            entries,
+        })
+    }
+
+    async fn public_directory(&self, id: &str) -> Option<PublicDirectory> {
+        let entries = self.entries.lock().await;
+        entries.iter().find(|entry| entry.id == id).map(|entry| PublicDirectory {
+            id: entry.id.clone(),
+            name: entry.name.clone(),
+            available: Path::new(&entry.path).is_dir(),
+        })
+    }
+
     pub async fn resolve(&self, id: &str, relative_path: &str) -> Result<ResolvedPath, DirectoryError> {
         let entry = {
             let entries = self.entries.lock().await;
@@ -268,6 +332,70 @@ fn display_name(path: &Path) -> String {
         .filter(|value| !value.is_empty())
         .map(ToOwned::to_owned)
         .unwrap_or_else(|| path.to_string_lossy().to_string())
+}
+
+fn relative_string(path: &Path) -> String {
+    path.to_string_lossy().replace('\\', "/")
+}
+
+async fn read_directory_entries(
+    root: &Path,
+    directory: &Path,
+) -> Result<Vec<PublicDirectoryEntry>, DirectoryError> {
+    let mut reader = fs::read_dir(directory)
+        .await
+        .map_err(|error| DirectoryError::from_io(error, "目录内容"))?;
+    let mut entries = Vec::new();
+
+    while let Some(entry) = reader
+        .next_entry()
+        .await
+        .map_err(|error| DirectoryError::from_io(error, "目录内容"))?
+    {
+        let path = entry.path();
+        let name = entry.file_name().to_string_lossy().to_string();
+        let relative = path
+            .strip_prefix(root)
+            .map(relative_string)
+            .unwrap_or_else(|_| name.clone());
+        let symlink_metadata = fs::symlink_metadata(&path).await.ok();
+        let resolved = fs::canonicalize(&path).await.ok();
+        let available = resolved.as_ref().map(|value| value.starts_with(root)).unwrap_or(false);
+        let metadata = if available {
+            resolved.as_ref().and_then(|value| std::fs::metadata(value).ok())
+        } else {
+            None
+        };
+        let is_directory = metadata
+            .as_ref()
+            .map(|value| value.is_dir())
+            .or_else(|| symlink_metadata.as_ref().map(|value| value.is_dir()))
+            .unwrap_or(false);
+        let modified_at = metadata
+            .as_ref()
+            .and_then(|value| value.modified().ok())
+            .map(|value| chrono::DateTime::<Utc>::from(value).to_rfc3339());
+        entries.push(PublicDirectoryEntry {
+            name,
+            kind: if is_directory { "directory" } else { "file" }.to_string(),
+            path: relative,
+            size: metadata
+                .as_ref()
+                .filter(|value| value.is_file())
+                .map(|value| value.len())
+                .unwrap_or(0),
+            modified_at,
+            available,
+        });
+    }
+
+    entries.sort_by(|left, right| {
+        right
+            .kind
+            .cmp(&left.kind)
+            .then_with(|| left.name.to_lowercase().cmp(&right.name.to_lowercase()))
+    });
+    Ok(entries)
 }
 
 fn now() -> String {
