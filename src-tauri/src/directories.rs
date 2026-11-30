@@ -3,7 +3,7 @@ use std::{
     sync::Arc,
 };
 
-use chrono::{DateTime, Utc};
+use chrono::Utc;
 use serde::{Deserialize, Serialize};
 use tokio::{
     fs::{self, OpenOptions},
@@ -197,6 +197,15 @@ impl DirectoryManager {
             .await
             .map_err(|error| DirectoryError::read_failed(format!("目录配置保存失败: {error}")))?;
         Ok(())
+    }
+
+    pub async fn path(&self, id: &str) -> Result<PathBuf, DirectoryError> {
+        let entries = self.entries.lock().await;
+        entries
+            .iter()
+            .find(|entry| entry.id == id)
+            .map(|entry| PathBuf::from(&entry.path))
+            .ok_or_else(|| DirectoryError::not_found("共享目录不存在"))
     }
 
     pub async fn resolve(&self, id: &str, relative_path: &str) -> Result<ResolvedPath, DirectoryError> {

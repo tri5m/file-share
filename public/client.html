@@ -36,7 +36,11 @@
         </div>
         <button id="refreshShare" type="button" class="secondary" data-i18n="refreshPage">刷新页面</button>
       </section>
-      <section class="panel list-panel">
+      <nav id="contentTabs" class="content-tabs" role="tablist" aria-label="共享内容">
+        <button class="content-tab active" type="button" role="tab" aria-selected="true" data-content-view="items" data-i18n="sharedList">共享列表</button>
+        <button class="content-tab" type="button" role="tab" aria-selected="false" data-content-view="directories" data-i18n="directoryBrowse">目录浏览</button>
+      </nav>
+      <section id="itemsPanel" class="panel list-panel content-view-panel">
         <div class="section-head">
           <h2 data-i18n="sharedList">共享列表</h2>
           <div class="list-actions">
@@ -46,6 +50,9 @@
           </div>
         </div>
         <div id="items" class="items"></div>
+      </section>
+      <section id="directoriesPanel" class="panel list-panel content-view-panel directory-panel" hidden>
+        <div id="directoryExplorer" class="directory-explorer"></div>
       </section>
     </main>
 
@@ -120,6 +127,7 @@
     </dialog>
 
     <script src="/app-utils.js"></script>
+    <script src="/directory-explorer.js"></script>
     <script src="/app-core.js"></script>
     <script src="/app.js"></script>
   </body>

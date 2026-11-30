@@ -230,6 +230,7 @@
     const wasRunning = state.serverRunning;
     state.apiBase = `http://127.0.0.1:${info.port}`;
     state.serverRunning = true;
+    window.FileShareDirectories?.setServerRunning(true);
     if (syncDesired) {
       state.serverDesiredRunning = true;
       setServerStopped(false);
@@ -416,6 +417,7 @@
 
   function resetServerUi(animate = true, syncDesired = !state.serverCommandSync) {
     state.serverRunning = false;
+    window.FileShareDirectories?.setServerRunning(false);
     state.apiBase = '';
     state.items = [];
     state.downloadStats = {};
@@ -1504,6 +1506,7 @@
       state.role = options.role;
       state.isTauri = Boolean(window.__TAURI_INTERNALS__) || Boolean(window.__TAURI__) || window.location.hostname === 'tauri.localhost';
       state.apiBase = options.apiBase || '';
+      window.FileShareDirectories?.init({ role: state.role, isTauri: state.isTauri });
       bindQrPreview();
       bindForms();
       bindUploads();
@@ -1519,7 +1522,8 @@
       await loadClientShare();
       await loadItems();
       connectEvents();
-    }
+    },
+    showToast
   };
 
   window.__fileshareAdminDropFeedback = {

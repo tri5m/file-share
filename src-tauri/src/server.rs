@@ -337,6 +337,7 @@ fn client_router(state: AppState) -> Router {
         .route("/app.js", get(assets::app_js))
         .route("/app-core.js", get(assets::app_core_js))
         .route("/app-utils.js", get(assets::app_utils_js))
+        .route("/directory-explorer.js", get(assets::directory_explorer_js))
         .route("/i18n.js", get(assets::i18n_js))
         .route("/styles.css", get(assets::styles_css))
         .route("/api/items", get(items))
@@ -423,6 +424,15 @@ pub async fn remove_admin_directory(id: &str) -> Result<(), String> {
         .await?
         .directories
         .remove(id)
+        .await
+        .map_err(|error| error.message)
+}
+
+pub async fn admin_directory_path(id: &str) -> Result<PathBuf, String> {
+    running_state()
+        .await?
+        .directories
+        .path(id)
         .await
         .map_err(|error| error.message)
 }

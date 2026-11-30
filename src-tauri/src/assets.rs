@@ -10,6 +10,7 @@ const CLIENT_HTML: &str = include_str!("../../public/client.html");
 const APP_JS: &str = include_str!("../../public/app.js");
 const APP_CORE_JS: &str = include_str!("../../public/app-core.js");
 const APP_UTILS_JS: &str = include_str!("../../public/app-utils.js");
+const DIRECTORY_EXPLORER_JS: &str = include_str!("../../public/directory-explorer.js");
 const I18N_JS: &str = include_str!("../../public/i18n.js");
 const STYLES_CSS: &str = include_str!("../../public/styles.css");
 
@@ -27,6 +28,10 @@ pub async fn app_core_js() -> impl IntoResponse {
 
 pub async fn app_utils_js() -> impl IntoResponse {
     with_type(APP_UTILS_JS, "text/javascript; charset=utf-8")
+}
+
+pub async fn directory_explorer_js() -> impl IntoResponse {
+    with_type(DIRECTORY_EXPLORER_JS, "text/javascript; charset=utf-8")
 }
 
 pub async fn i18n_js() -> impl IntoResponse {

@@ -52,7 +52,12 @@
         </div>
       </section>
 
-      <section class="panel list-panel">
+      <nav id="contentTabs" class="content-tabs" role="tablist" aria-label="共享内容">
+        <button class="content-tab active" type="button" role="tab" aria-selected="true" data-content-view="items" data-i18n="sharedList">共享列表</button>
+        <button class="content-tab" type="button" role="tab" aria-selected="false" data-content-view="directories" data-i18n="sharedDirectories">目录共享</button>
+      </nav>
+
+      <section id="itemsPanel" class="panel list-panel content-view-panel">
         <div class="section-head">
           <h2 data-i18n="sharedList">共享列表</h2>
           <div class="list-actions">
@@ -62,6 +67,22 @@
           </div>
         </div>
         <div id="items" class="items"></div>
+      </section>
+
+      <section id="directoriesPanel" class="panel list-panel content-view-panel directory-panel" hidden>
+        <div class="section-head directory-section-head">
+          <div>
+            <h2 data-i18n="sharedDirectories">共享目录</h2>
+            <p class="directory-description" data-i18n="directoryDescription">目录只登记本机路径，文件不会复制到应用目录。Web 端可以浏览和上传到当前目录。</p>
+          </div>
+          <button id="addDirectoryButton" class="header-button directory-action" type="button" data-i18n="addDirectory">📁 添加目录</button>
+        </div>
+        <div class="directory-security-note" role="note">
+          <strong>⚠</strong>
+          <span data-i18n="directorySecurityWarning">共享目录会对同一局域网内的访问者开放，请只共享可信目录。</span>
+        </div>
+        <div id="adminDirectories" class="directory-list"></div>
+        <div id="directoryEmpty" class="directory-empty" hidden data-i18n="directoryEmpty">暂无共享目录</div>
       </section>
     </main>
 
@@ -152,6 +173,7 @@
     </dialog>
 
     <script src="/app-utils.js"></script>
+    <script src="/directory-explorer.js"></script>
     <script src="/app-core.js"></script>
     <script src="/app.js"></script>
   </body>

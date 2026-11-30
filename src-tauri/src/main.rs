@@ -137,6 +137,12 @@ async fn remove_admin_directory(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn reveal_admin_directory(id: String) -> Result<(), String> {
+    let path = server::admin_directory_path(&id).await?;
+    reveal_file(&path)
+}
+
+#[tauri::command]
 async fn list_admin_directories() -> Result<Vec<directories::PublicDirectory>, String> {
     server::list_admin_directories().await
 }
@@ -443,6 +449,7 @@ fn main() {
             pick_admin_directory,
             add_admin_directory,
             remove_admin_directory,
+            reveal_admin_directory,
             list_admin_directories,
             add_admin_local_files,
             publish_admin_text,
