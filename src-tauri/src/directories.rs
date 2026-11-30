@@ -75,7 +75,7 @@ struct StoredDirectory {
     updated_at: String,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicDirectory {
     pub id: String,
@@ -92,7 +92,7 @@ pub struct AdminDirectory {
     pub available: bool,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct PublicDirectoryEntry {
     pub name: String,
@@ -103,7 +103,7 @@ pub struct PublicDirectoryEntry {
     pub available: bool,
 }
 
-#[derive(Debug, Serialize, Clone)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct DirectoryListing {
     pub directory: PublicDirectory,
