@@ -128,16 +128,16 @@
   function renderClientDirectories() {
     const root = $('directoryExplorer');
     if (!root) return;
+    if (state.clientError) {
+      root.innerHTML = `<div class="directory-empty"><strong>${escapeHtml(state.clientError)}</strong><p>${t('directoryRetryHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
+      return;
+    }
     if (!state.roots.length) {
       root.innerHTML = `<div class="directory-empty"><strong>${t('directoryEmpty')}</strong><p>${t('directoryEmptyHint')}</p></div>`;
       return;
     }
     if (!state.roots.some((item) => item.available)) {
       root.innerHTML = `<div class="directory-empty"><strong>${t('directoryUnavailableAll')}</strong><p>${t('directoryUnavailableAllHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
-      return;
-    }
-    if (state.clientError) {
-      root.innerHTML = `<div class="directory-empty"><strong>${escapeHtml(state.clientError)}</strong><p>${t('directoryRetryHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
       return;
     }
     if (!state.listing) {
