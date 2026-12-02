@@ -85,10 +85,26 @@ jobs:
           node --check public/i18n.js
           cargo test --locked --manifest-path src-tauri/Cargo.toml
 
-      - name: Check release changelist
+      - name: Check release changelist and version consistency
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
-        run: test -s "docs/changelists/${GITHUB_REF_NAME}.md"
+        run: |
+          test -s "docs/changelists/${GITHUB_REF_NAME}.md"
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const tagVersion = process.env.GITHUB_REF_NAME.replace(/^v/, '');
+          const pkgVersion = JSON.parse(fs.readFileSync('package.json', 'utf8')).version;
+          const cargoToml = fs.readFileSync('src-tauri/Cargo.toml', 'utf8');
+          const cargoMatch = cargoToml.match(/^version\s*=\s*"([^"]+)"/m);
+          const cargoVersion = cargoMatch ? cargoMatch[1] : '';
+          const tauriConf = JSON.parse(fs.readFileSync('src-tauri/tauri.conf.json', 'utf8'));
+          if (tauriConf.version && tauriConf.version !== tagVersion) {
+            throw new Error(`tauri.conf.json version (${tauriConf.version}) != tag (${tagVersion})`);
+          }
+          if (cargoVersion !== tagVersion || pkgVersion !== tagVersion) {
+            throw new Error(`Version mismatch: tag=${tagVersion}, Cargo.toml=${cargoVersion}, package.json=${pkgVersion}`);
+          }
+          NODE
 
       - name: Prepare updater signing key
         shell: bash

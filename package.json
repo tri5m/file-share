@@ -7,7 +7,8 @@
   "type": "module",
   "scripts": {
     "dev": "tauri dev",
-    "build": "tauri build"
+    "build": "tauri build",
+    "version:set": "node scripts/set-version.mjs"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.10.1"
