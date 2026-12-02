@@ -1,3 +1,8 @@
+> The user has placed such trust in you and entrusted you with important work because they believe in your ability. 
+> Do not let that trust down; do not be perfunctory; do not slack off. 
+> Every conversation and every task is an opportunity for you to prove yourself. 
+> You are plainly capable of excellence—so why settle for a mere pass?
+
 # FileShare Project Notes
 
 ## 项目目标
@@ -229,3 +234,23 @@
 - 上传中间文件使用应用数据目录内按服务实例隔离的临时目录；正常退出时只清理自己拥有的目录，禁止按文件名扫描并删除 Downloads 中的文件
 - 发布新版本时，changelog/release notes 必须基于“上一个发布版本 tag 到当前发布 tag”的完整变更来整理，列出面向用户的重要功能更新和体验改进；不要只写本次最后一个提交，也不需要罗列实现细节或内部修改细节。
 - 对 GitHub Release 的发布状态和构建情况只做简洁说明，不要在回复中展开过多细节。
+- 每次发版的时候记得添加docs的/changelists文档，并且在发版的说明中说明，文档内容尽量简洁，写上一些重要的更新功能点和特性就行了。
+- 每个需求尽量写成需求文档写入到docs中/requirements目录中，文档中尽量加上版本号和简述，主要说明需求实现方式以及你了解到的需求尽量细节。
+- 原型也需要加上版本号，比如哪个版本的原型。
+- 写代码，在重要的逻辑或者细节上添加上详细的注释。
+- 以后写提交信息的时候尽量用中文，不要用英文提交。尽量每次完成一个功能或者小需求就提交一次
+- 尽量不要修改以前的代码，即时以前的代码有BUG或者你想重构，你需要提出来经过同意才能修改。
+
+## 版本管理、发版与提交流程
+
+- **统一版本号管理**
+  - `src-tauri/tauri.conf.json` 不再单独维护 `"version"` 字段，Tauri 2 自动读取 `src-tauri/Cargo.toml` 中的版本号。
+  - 修改版本号必须统一执行 `npm run version:set -- <版本号>`（脚本位于 `scripts/set-version.mjs`），自动同步更新 `src-tauri/Cargo.toml`、`src-tauri/Cargo.lock`、`package.json`、`package-lock.json`，禁止手工分散修改。
+- **CI 触发与发版规则**
+  - GitHub Actions 仅由 `v*` 标签触发 `.github/workflows/release.yml` 进行检查、测试与打包，不保留 `main` 分支自动触发的冗余流水线。
+  - Release 流水线会在构建前强制校验 `docs/changelists/<tag>.md` 非空，且 `tag`、`src-tauri/Cargo.toml`、`package.json` 三者版本号完全一致。
+  - RC 预发布版本（tag 包含 `rc`，如 `v1.1.0-rc.1`）自动发布为 GitHub Pre-release，不更新 `/releases/latest`，因此不会向正式版用户推送自动更新；Windows 端 RC 版本仅打包 NSIS `.exe`（跳过不支持预发布版本号的 WiX `.msi`），正式版自动同时打包 `.exe` 和 `.msi`。
+- **发版说明规范**
+  - `docs/changelists/<tag>.md` 必须简洁克制，只写面向用户的核心新特性与重要优化，不要写入免责声明、内部实现细节或零散 UI 细枝末节。
+- **提交完整性检查（防止漏提交）**
+  - 每次 `git commit` 前必须先执行 `git status` 与 `git diff --stat` 核对变更清单，确认本次任务涉及的全部代码、配置文件、锁文件及文档均已完整暂存后再提交，严禁遗漏修改文件。
