@@ -4,7 +4,9 @@
 
 这是 FileShare 目录共享功能的交接文档，包含已经落地的目录浏览功能、界面原型、已确认的交互规则，以及下一阶段目录访问密码需求。
 
-原型文件位于 [`docs/prototypes/`](./prototypes/)。优先打开 [`fileshare-directory-prototype.html`](./prototypes/fileshare-directory-prototype.html)。
+原型文件位于 [`docs/prototypes/v1.0.15/`](./prototypes/v1.0.15/)。优先打开 [`v1.0.15-fileshare-directory-prototype.html`](./prototypes/v1.0.15/v1.0.15-fileshare-directory-prototype.html)。
+
+版本化需求文档位于 [`docs/requirements/`](./requirements/)。已实现的目录共享需求见 [`v1.0.15-directory-sharing.md`](./requirements/v1.0.15-directory-sharing.md)，待实现的密码需求见 [`v1.0.16-directory-access-password.md`](./requirements/v1.0.16-directory-access-password.md)。
 
 ## 已完成的功能
 
