@@ -110,7 +110,10 @@ pub struct DirectoryListing {
     pub path: String,
     pub parent_path: Option<String>,
     pub entries: Vec<PublicDirectoryEntry>,
+    pub truncated: bool,
 }
+
+pub const MAX_DIRECTORY_ENTRIES: usize = 500;
 
 #[derive(Debug, Clone)]
 pub struct DirectoryEvent {
@@ -302,7 +305,9 @@ impl DirectoryManager {
             return Err(DirectoryError::not_folder("当前路径不是目录"));
         }
 
-        let entries = read_directory_entries(&resolved.root, &resolved.absolute).await?;
+        let mut entries = read_directory_entries(&resolved.root, &resolved.absolute).await?;
+        let truncated = entries.len() > MAX_DIRECTORY_ENTRIES;
+        entries.truncate(MAX_DIRECTORY_ENTRIES);
         let path = relative_string(&resolved.relative);
         let parent_path = if resolved.relative.as_os_str().is_empty() {
             None
@@ -325,6 +330,7 @@ impl DirectoryManager {
             path,
             parent_path,
             entries,
+            truncated,
         })
     }
 

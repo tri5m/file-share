@@ -1996,6 +1996,37 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn directory_listing_limits_large_directories_to_five_hundred_entries() {
+        let dir = test_dir("directory-listing-limit");
+        fs::create_dir_all(&dir).await.unwrap();
+        let root = dir.join("shared");
+        fs::create_dir_all(&root).await.unwrap();
+        for index in 0..501 {
+            fs::write(root.join(format!("file-{index:03}.txt")), b"file")
+                .await
+                .unwrap();
+        }
+
+        let state = test_state(&dir);
+        let directory = state.directories.add(root).await.unwrap();
+        let response = client_router(state).oneshot(
+            Request::builder()
+                .uri(format!("/api/directories/{}/entries", directory.id))
+                .body(Body::empty())
+                .unwrap(),
+        ).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), 1024 * 1024)
+            .await
+            .unwrap();
+        let listing: crate::directories::DirectoryListing = serde_json::from_slice(&body).unwrap();
+        assert_eq!(listing.entries.len(), 500);
+        assert!(listing.truncated);
+        assert_eq!(listing.entries.first().unwrap().name, "file-000.txt");
+        assert_eq!(listing.entries.last().unwrap().name, "file-499.txt");
+    }
+
+    #[tokio::test]
     async fn directory_download_supports_range_requests() {
         let dir = test_dir("directory-download");
         fs::create_dir_all(&dir).await.unwrap();

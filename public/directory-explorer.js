@@ -152,7 +152,7 @@
       const unavailable = !entry.available;
       const isFolder = entry.kind === 'directory';
       return `<div class="directory-browser-row${unavailable ? ' directory-entry-unavailable' : ''}" data-directory-kind="${entry.kind}" data-directory-path="${escapeHtml(entry.path)}">
-        <div class="directory-entry-name" title="${escapeHtml(entry.name)}"><span class="directory-entry-icon ${isFolder ? '' : 'file'}">${isFolder ? '📁' : '▤'}</span><span>${escapeHtml(entry.name)}</span></div>
+        <div class="directory-entry-name"><span class="directory-entry-icon ${isFolder ? '' : 'file'}">${isFolder ? '📁' : '▤'}</span>${renderEntryName(entry.name, isFolder)}</div>
         <span>${isFolder ? '—' : formatSize(entry.size)}</span>
         <span>${entry.modifiedAt ? formatTime(entry.modifiedAt) : '—'}</span>
         ${isFolder ? '<span></span>' : `<button type="button" class="directory-entry-action" data-directory-action="download"${unavailable ? ' disabled' : ''}>${t('download')}</button>`}
@@ -177,9 +177,17 @@
         <div class="directory-browser-row directory-browser-header"><span>${t('directoryName')}</span><span>${t('directorySize')}</span><span>${t('directoryModified')}</span><span></span></div>
         ${parent}${entries}
       </div>
-      <div class="directory-browser-footer"><span>● ${listing.entries.length} ${t('directoryItems')} · ${t('directoryLive')}</span><span>${availableRoots.length} ${t('directoryRoots')}</span></div>
+      <div class="directory-browser-footer"><span>● ${listing.entries.length} ${t('directoryItems')} · ${t('directoryLive')}${listing.truncated ? ` · ${t('directoryLimitHint', { limit: 500 })}` : ''}</span><span>${availableRoots.length} ${t('directoryRoots')}</span></div>
       ${renderUploadTray()}
     `;
+  }
+
+  function renderEntryName(name, isFolder) {
+    const extensionIndex = isFolder ? -1 : name.lastIndexOf('.');
+    const hasExtension = extensionIndex > 0 && extensionIndex < name.length - 1;
+    const prefix = hasExtension ? name.slice(0, extensionIndex) : name;
+    const suffix = hasExtension ? name.slice(extensionIndex) : '';
+    return `<span class="directory-entry-name-text" title="${escapeHtml(name)}"><span class="directory-entry-name-prefix">${escapeHtml(prefix)}</span>${suffix ? `<span class="directory-entry-name-suffix">${escapeHtml(suffix)}</span>` : ''}</span>`;
   }
 
   function renderUploadTray() {
@@ -218,11 +226,15 @@
 
   async function loadClientEntries(path, options = {}) {
     if (!state.rootId || state.clientLoading) return;
+    const previousPath = state.listing?.path;
     state.clientLoading = true;
     state.clientError = '';
     try {
       state.listing = await request(`/api/directories/${encodeURIComponent(state.rootId)}/entries${directoryPathQuery(path)}`);
       renderClientDirectories();
+      if (options.resetScroll || previousPath !== state.listing.path) {
+        window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      }
       if (options.reconnect !== false) connectDirectoryEvents();
     } catch (error) {
       state.listing = null;
@@ -328,7 +340,7 @@
     $('directoryExplorer')?.addEventListener('dblclick', (event) => {
       const row = event.target.closest('[data-directory-kind="directory"]');
       if (row && !row.classList.contains('directory-entry-unavailable')) {
-        loadClientEntries(row.dataset.directoryPath);
+        loadClientEntries(row.dataset.directoryPath, { resetScroll: true });
       }
     });
     $('directoryExplorer')?.addEventListener('click', (event) => {
@@ -336,7 +348,7 @@
       if (!action || action.disabled) return;
       const type = action.dataset.directoryAction;
       if (type === 'refresh') refreshClientDirectories();
-      if (type === 'navigate' || type === 'back') loadClientEntries(action.dataset.directoryPath || action.closest('[data-directory-path]')?.dataset.directoryPath || '');
+      if (type === 'navigate' || type === 'back') loadClientEntries(action.dataset.directoryPath || action.closest('[data-directory-path]')?.dataset.directoryPath || '', { resetScroll: true });
       if (type === 'download') window.location.href = clientDownloadUrl(action.closest('[data-directory-path]')?.dataset.directoryPath || '');
       if (type === 'upload') $('directoryFileInput')?.click();
       if (type === 'upload-retry') {
