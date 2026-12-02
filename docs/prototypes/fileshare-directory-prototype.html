@@ -1,0 +1,426 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FileShare 目录共享原型</title>
+<style>
+  :root {
+    color-scheme: light;
+    --bg: #f6f8fc;
+    --surface: #fff;
+    --surface-2: #f9fbff;
+    --surface-3: #eef3ff;
+    --text: #1f2937;
+    --muted: #75839a;
+    --faint: #a0adbd;
+    --line: #e1e7f0;
+    --accent: #4f7cff;
+    --accent-strong: #3e67dc;
+    --accent-soft: #edf2ff;
+    --green: #16a15d;
+    --green-soft: #ecfbf3;
+    --orange: #cf861e;
+    --orange-soft: #fff6e8;
+    --danger: #d85050;
+    --danger-soft: #fff0f0;
+    --shadow-sm: 0 1px 2px rgba(30, 53, 88, .05);
+    --shadow: 0 18px 55px rgba(27, 53, 88, .12);
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  html, body { min-height: 100%; }
+  body {
+    margin: 0;
+    color: var(--text);
+    background: radial-gradient(circle at 78% -10%, #eaf0ff 0, transparent 34%), var(--bg);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font: inherit; }
+  button { cursor: pointer; }
+  .prototype-bar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 16px;
+    width: min(1220px, calc(100% - 32px));
+    margin: 20px auto 12px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .prototype-bar strong { color: var(--text); font-size: 13px; }
+  .prototype-controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .segmented { display: inline-flex; gap: 3px; padding: 3px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-sm); }
+  .segmented button { border: 0; border-radius: 7px; padding: 6px 10px; background: transparent; color: var(--muted); font-size: 12px; }
+  .segmented button.active { color: var(--accent); background: var(--accent-soft); font-weight: 600; }
+  .prototype-hint { margin: 0; }
+
+  .app-shell {
+    width: min(1220px, calc(100% - 32px));
+    min-height: min(820px, calc(100vh - 80px));
+    margin: 0 auto 28px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .app-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    min-height: 78px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+  .brand-mark { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; color: #fff; background: linear-gradient(145deg, #8ca4ff, #4f7cff); box-shadow: 0 8px 18px rgba(79, 124, 255, .24); font-weight: 750; }
+  .brand-copy { min-width: 0; }
+  .brand-title { margin: 0; font-size: 17px; line-height: 1.2; font-weight: 650; letter-spacing: -.01em; }
+  .brand-subtitle { margin: 4px 0 0; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .header-actions { display: flex; align-items: center; gap: 10px; }
+  .status { display: inline-flex; align-items: center; gap: 7px; color: var(--muted); font-size: 12px; white-space: nowrap; }
+  .status i { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); box-shadow: 0 0 0 4px var(--green-soft); }
+  .icon-button { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--line); border-radius: 9px; color: var(--muted); background: var(--surface-2); }
+  .icon-button:hover { color: var(--accent); border-color: #c3d2ff; background: var(--accent-soft); }
+  .tabs { display: flex; align-items: center; gap: 3px; min-height: 52px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+  .tab { align-self: stretch; border: 0; border-bottom: 2px solid transparent; padding: 0 15px; color: var(--muted); background: transparent; font-size: 13px; }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-color: var(--accent); font-weight: 650; }
+
+  .screen { padding: 24px; }
+  .screen[hidden] { display: none; }
+  .screen-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; margin-bottom: 18px; }
+  .screen-title { margin: 0; font-size: 20px; line-height: 1.25; letter-spacing: -.02em; }
+  .screen-description { max-width: 540px; margin: 6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid transparent; border-radius: 9px; padding: 8px 12px; color: #fff; background: var(--accent); font-size: 13px; font-weight: 600; transition: .15s ease; }
+  .button:hover { background: var(--accent-strong); transform: translateY(-1px); }
+  .button.secondary { color: var(--accent); border-color: #cbd8ff; background: var(--accent-soft); }
+  .button.secondary:hover { background: #e3eaff; }
+  .button.quiet { color: var(--muted); border-color: var(--line); background: var(--surface-2); font-weight: 500; }
+  .button.quiet:hover { color: var(--text); border-color: #c3d2ff; background: var(--surface); }
+  .button.danger { color: var(--danger); border-color: #f2caca; background: var(--danger-soft); }
+  .button.danger:hover { background: #ffe4e4; }
+  .button:disabled { cursor: default; opacity: .48; transform: none; }
+
+  .directory-list { display: grid; gap: 10px; }
+  .directory-row { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 13px; padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); transition: .15s ease; }
+  .directory-row:hover { border-color: #c6d3f7; background: #fcfdff; box-shadow: 0 6px 18px rgba(67, 99, 154, .08); }
+  .directory-row.invalid { opacity: .62; }
+  .folder-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 11px; color: var(--accent); background: var(--accent-soft); font-size: 19px; }
+  .directory-name { min-width: 0; }
+  .directory-name strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 650; }
+  .directory-name small { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .directory-name small.invalid-text { color: var(--danger); }
+  .row-actions { display: flex; gap: 7px; }
+  .row-actions .button { min-height: 30px; padding: 5px 9px; font-size: 12px; }
+  .info-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 14px; padding: 12px 14px; border-radius: 10px; color: var(--muted); background: var(--surface-2); font-size: 12px; line-height: 1.5; }
+  .info-note b { color: var(--accent); }
+  .security-note { display: flex; align-items: flex-start; gap: 9px; margin: -4px 0 16px; padding: 11px 13px; border: 1px solid #f1d7a8; border-radius: 10px; color: #85611f; background: #fff9ed; font-size: 12px; line-height: 1.55; }
+  .security-note b { flex: 0 0 auto; color: var(--orange); font-size: 14px; line-height: 1.35; }
+  .empty-state { display: grid; place-items: center; min-height: 310px; padding: 32px; border: 1px dashed #cad5e4; border-radius: 12px; text-align: center; color: var(--muted); background: linear-gradient(180deg, #fcfdff, var(--surface-2)); }
+  .empty-state .empty-icon { display: grid; place-items: center; width: 54px; height: 54px; margin-bottom: 11px; border-radius: 16px; color: var(--accent); background: var(--accent-soft); font-size: 25px; }
+  .empty-state strong { color: var(--text); font-size: 14px; }
+  .empty-state p { max-width: 350px; margin: 7px 0 0; line-height: 1.5; font-size: 12px; }
+
+  .explorer-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 13px; }
+  .root-select { flex: 1 1 270px; min-height: 38px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: var(--text); background: var(--surface-2); font-size: 13px; }
+  .toolbar-button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; border: 1px solid var(--line); border-radius: 9px; padding: 8px 11px; color: var(--text); background: var(--surface-2); font-size: 12px; }
+  .toolbar-button:hover { border-color: #bfd0ff; background: var(--accent-soft); color: var(--accent); }
+  .toolbar-button.primary { border-color: var(--accent); color: #fff; background: var(--accent); font-weight: 600; }
+  .toolbar-button.primary:hover { color: #fff; background: var(--accent-strong); }
+  .breadcrumbs { display: flex; align-items: center; gap: 6px; min-width: 0; margin: 3px 0 14px; color: var(--muted); font-size: 12px; }
+  .breadcrumbs button { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; padding: 2px 4px; color: var(--muted); background: transparent; font-size: inherit; }
+  .breadcrumbs button:hover { color: var(--accent); }
+  .breadcrumbs strong { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 650; }
+  .explorer-table { overflow: hidden; border: 1px solid var(--line); border-radius: 12px; }
+  .explorer-row { display: grid; grid-template-columns: minmax(0, 1fr) 100px 150px 86px; align-items: center; gap: 12px; min-height: 54px; padding: 0 14px; border-top: 1px solid var(--line); font-size: 13px; }
+  .explorer-row:first-child { min-height: 38px; border-top: 0; color: var(--muted); background: var(--surface-2); font-size: 11px; }
+  .explorer-row:not(:first-child):hover { background: #f8faff; }
+  .explorer-parent-row { color: var(--muted); background: #fcfdff; }
+  .explorer-parent-row .file-icon { color: var(--muted); background: #eef2f7; font-size: 16px; }
+  .explorer-parent-row .file-name span:last-child { font-weight: 600; }
+  .file-name { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .file-name span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-icon { display: grid; place-items: center; width: 27px; height: 27px; flex: 0 0 auto; border-radius: 8px; color: var(--accent); background: var(--accent-soft); font-size: 14px; }
+  .file-icon.file { color: var(--orange); background: var(--orange-soft); }
+  .file-meta { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 12px; }
+  .file-action { justify-self: end; border: 0; padding: 5px 3px; color: var(--accent); background: transparent; font-size: 12px; }
+  .file-action:hover { color: var(--accent-strong); }
+  .explorer-footer { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin-top: 12px; color: var(--muted); font-size: 12px; }
+  .explorer-footer span:first-child { display: inline-flex; align-items: center; gap: 6px; }
+  .green-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--green); }
+
+  .sidebar-explorer { display: grid; grid-template-columns: 220px minmax(0,1fr); min-height: 535px; margin: -24px; }
+  .sidebar { padding: 22px 12px; border-right: 1px solid var(--line); background: var(--surface-2); }
+  .sidebar-label { padding: 0 10px 9px; color: var(--muted); font-size: 11px; font-weight: 650; }
+  .side-root { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; border-radius: 8px; padding: 9px 10px; color: var(--text); background: transparent; text-align: left; font-size: 13px; }
+  .side-root:hover { background: var(--accent-soft); }
+  .side-root.active { color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+  .side-child { margin: 2px 0 7px 19px; padding: 6px 10px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  .sidebar-main { min-width: 0; padding: 22px 24px 24px; }
+  .sidebar-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 15px; }
+  .sidebar-head .breadcrumbs { margin: 7px 0 0; }
+  .sidebar-actions { display: flex; gap: 7px; }
+  .file-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .file-card { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 13px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); transition: .15s ease; }
+  .file-card:hover { border-color: #c6d3f7; background: #f8faff; transform: translateY(-1px); }
+  .file-card-copy { min-width: 0; }
+  .file-card strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+  .file-card small { display: block; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 11px; }
+  .directory-layout-toggle { margin-left: auto; }
+  .directory-layout-toggle button { min-height: 30px; padding: 5px 8px; font-size: 11px; }
+
+  .upload-tray { position: fixed; right: 28px; bottom: 24px; z-index: 5; width: min(365px, calc(100% - 32px)); padding: 14px; border: 1px solid #c8d5ff; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 16px 46px rgba(42, 69, 129, .22); backdrop-filter: blur(14px); }
+  .upload-tray[hidden] { display: none; }
+  .upload-tray-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 11px; }
+  .upload-tray-head strong { font-size: 13px; }
+  .upload-tray-head button { border: 0; color: var(--muted); background: transparent; font-size: 20px; line-height: 1; }
+  .upload-task { display: grid; gap: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .upload-task-top { display: flex; justify-content: space-between; gap: 12px; font-size: 12px; }
+  .upload-task-top span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .upload-task-top span:last-child { flex: 0 0 auto; color: var(--muted); }
+  .progress { height: 6px; overflow: hidden; border-radius: 99px; background: #e6ecf7; }
+  .progress i { display: block; width: 68%; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #7394ff, var(--accent)); }
+  .upload-task small { color: var(--muted); font-size: 11px; }
+  .toast { position: fixed; left: 50%; bottom: 28px; z-index: 6; transform: translate(-50%, 14px); opacity: 0; pointer-events: none; padding: 10px 15px; border-radius: 9px; color: #fff; background: rgba(26, 38, 61, .9); box-shadow: 0 12px 30px rgba(15, 23, 42, .18); font-size: 12px; transition: .2s ease; }
+  .toast.show { transform: translate(-50%, 0); opacity: 1; }
+  @media (max-width: 800px) {
+    .prototype-bar, .app-shell { width: calc(100% - 20px); }
+    .prototype-bar { align-items: flex-start; flex-direction: column; margin-top: 12px; }
+    .prototype-controls { justify-content: flex-start; }
+    .app-header { align-items: flex-start; flex-direction: column; gap: 13px; padding: 15px; }
+    .header-actions { width: 100%; justify-content: space-between; }
+    .tabs { min-height: 48px; padding: 0 14px; }
+    .screen { padding: 15px; }
+    .screen-head { flex-direction: column; gap: 13px; }
+    .screen-head .button { width: 100%; }
+    .sidebar-explorer { grid-template-columns: 1fr; margin: -15px; }
+    .sidebar { display: flex; gap: 6px; overflow-x: auto; padding: 10px 12px; border-right: 0; border-bottom: 1px solid var(--line); }
+    .sidebar-label, .side-child { display: none; }
+    .side-root { width: auto; flex: 0 0 auto; white-space: nowrap; }
+    .sidebar-main { padding: 15px; }
+    .sidebar-head { align-items: flex-start; flex-direction: column; }
+    .sidebar-actions { width: 100%; }
+    .sidebar-actions .toolbar-button { flex: 1; }
+  }
+  @media (max-width: 560px) {
+    .directory-row { grid-template-columns: 34px minmax(0,1fr); gap: 9px; padding: 12px; }
+    .folder-icon { width: 34px; height: 34px; font-size: 16px; }
+    .row-actions { grid-column: 2; }
+    .row-actions .button { flex: 1; }
+    .explorer-row { grid-template-columns: minmax(0,1fr) 55px; gap: 8px; padding: 0 10px; }
+    .explorer-row > :nth-child(3) { display: none; }
+    .explorer-row > :nth-child(4) { justify-self: end; }
+    .explorer-row:first-child > :last-child { display: block; }
+    .file-action { font-size: 0; }
+    .file-action::after { content: '↓'; font-size: 18px; }
+    .file-grid { grid-template-columns: 1fr; }
+    .upload-tray { right: 10px; bottom: 10px; width: calc(100% - 20px); }
+  }
+</style>
+</head>
+<body>
+  <div class="prototype-bar">
+    <p class="prototype-hint"><strong>FileShare 目录共享原型</strong>　可切换主机端和 Web 端</p>
+    <div class="prototype-controls">
+      <div class="segmented" aria-label="原型页面"><button type="button" data-mode="admin" class="active">主机端</button><button type="button" data-mode="client">Web 端</button></div>
+    </div>
+  </div>
+
+  <main class="app-shell">
+    <header class="app-header">
+      <div class="brand"><div class="brand-mark">F</div><div class="brand-copy"><h1 class="brand-title">FileShare</h1><p class="brand-subtitle" id="brandSubtitle">管理端 · 共享服务运行中</p></div></div>
+      <div class="header-actions"><span class="status"><i></i><span id="statusText">局域网可访问</span></span><button class="icon-button" type="button" aria-label="复制访问链接" data-action="copy-link">⧉</button></div>
+    </header>
+    <nav class="tabs" role="tablist" aria-label="FileShare 内容"><button type="button" role="tab" class="tab active" data-tab="items">共享列表</button><button type="button" role="tab" class="tab" data-tab="directories">目录共享</button></nav>
+
+    <section class="screen" id="adminItems" data-screen="admin-items">
+      <div class="screen-head"><div><h2 class="screen-title">共享列表</h2><p class="screen-description">文本和单文件共享继续保留在这里，目录共享使用独立的资源管理器。</p></div><button class="button secondary" type="button">＋ 发布文本</button></div>
+      <div class="directory-list">
+        <div class="directory-row"><div class="folder-icon">▤</div><div class="directory-name"><strong>产品说明.pdf</strong><small>2.4 MB · 刚刚共享</small></div><div class="row-actions"><button class="button quiet" type="button">查看</button><button class="button quiet" type="button">移除</button></div></div>
+        <div class="directory-row"><div class="folder-icon" style="color:var(--green);background:var(--green-soft)">T</div><div class="directory-name"><strong>会议记录：共享目录首轮原型</strong><small>文本 · 3 分钟前</small></div><div class="row-actions"><button class="button quiet" type="button">复制</button><button class="button quiet" type="button">移除</button></div></div>
+      </div>
+    </section>
+
+    <section class="screen" id="adminDirectories" data-screen="admin-directories" hidden>
+      <div class="screen-head"><div><h2 class="screen-title">共享目录</h2><p class="screen-description">目录只登记本机路径，文件不会复制到应用目录。Web 端可以浏览和上传到当前目录。</p></div><button class="button" type="button" data-action="add-directory">＋ 添加目录</button></div>
+      <div class="security-note"><b>⚠</b><span>安全提示：共享目录会直接开放给同一局域网内的访问者。请只共享可信目录，避免共享隐私文件、密钥或系统目录。FileShare 不提供身份认证和细粒度权限控制，也不对因目录共享产生的数据泄露、误访问、上传或数据损失承担责任。</span></div>
+      <div class="directory-list" id="adminDirectoryList"></div>
+      <div class="info-note"><b>ⓘ</b><span>共享根目录可以是普通目录或磁盘根目录。目录配置会保存，下次启动服务后自动恢复。</span></div>
+    </section>
+
+    <section class="screen" id="clientItems" data-screen="client-items" hidden>
+      <div class="screen-head"><div><h2 class="screen-title">共享列表</h2><p class="screen-description">来自 Trifolium-Mac 的文本和文件。</p></div><button class="button secondary" type="button">📝 共享文本</button></div>
+      <div class="directory-list">
+        <div class="directory-row"><div class="folder-icon">▤</div><div class="directory-name"><strong>产品说明.pdf</strong><small>2.4 MB · 来自主机</small></div><div class="row-actions"><button class="button secondary" type="button" data-action="download">下载</button></div></div>
+        <div class="directory-row"><div class="folder-icon" style="color:var(--green);background:var(--green-soft)">T</div><div class="directory-name"><strong>会议记录：共享目录首轮原型</strong><small>文本 · 可复制</small></div><div class="row-actions"><button class="button quiet" type="button">复制</button></div></div>
+      </div>
+    </section>
+
+    <section class="screen" id="clientDirectories" data-screen="client-directories" hidden>
+      <div id="toolbarExplorer">
+        <div class="screen-head"><div><h2 class="screen-title">目录浏览</h2><p class="screen-description">像资源管理器一样打开主机共享目录，内容会自动同步。</p></div></div>
+        <div class="security-note"><b>⚠</b><span>安全提示：共享目录中的文件对同一局域网内的访问者可见。请确认主机端只开放了可信内容。FileShare 不提供身份认证和细粒度权限控制，也不对因目录共享产生的数据泄露、误访问、上传或数据损失承担责任。</span></div>
+        <div class="explorer-toolbar"><select class="root-select" id="rootSelect" aria-label="选择共享目录"><option value="work">📁 工作资料（/Users/trifolium/Work）</option><option value="share">📁 公共素材（/Volumes/Share）</option></select><button class="toolbar-button" type="button" data-action="refresh">↻ 刷新</button><button class="toolbar-button primary" type="button" data-action="upload">↑ 上传到当前目录</button></div>
+        <div class="breadcrumbs" id="toolbarBreadcrumbs"><button type="button" data-path="root">工作资料</button><span>/</span><button type="button" data-path="products">产品</button><span>/</span><strong id="toolbarCurrent">FileShare</strong></div>
+        <div class="explorer-table" id="toolbarTable"></div>
+        <div class="explorer-footer"><span><i class="green-dot"></i><span id="toolbarFooter">4 个项目 · 实时同步 · 当前目录可上传</span></span><span>按名称排序</span></div>
+      </div>
+
+      <div id="sidebarExplorer" hidden>
+        <div class="sidebar-explorer"><aside class="sidebar"><div class="sidebar-label">共享目录</div><button class="side-root active" type="button" data-root="work">📁 工作资料</button><div class="side-child">产品</div><div class="side-child">　FileShare</div><button class="side-root" type="button" data-root="share">📁 公共素材</button></aside><main class="sidebar-main"><div class="sidebar-head"><div><div class="breadcrumbs"><button type="button" data-path="root">工作资料</button><span>/</span><button type="button" data-path="products">产品</button><span>/</span><strong id="sidebarCurrent">FileShare</strong></div><p class="screen-description">当前目录中的文件和文件夹</p></div><div class="sidebar-actions"><button class="toolbar-button" type="button" data-action="refresh">↻ 刷新</button><button class="toolbar-button primary" type="button" data-action="upload">↑ 上传</button></div></div><div class="file-grid" id="sidebarGrid"></div><div class="explorer-footer"><span><i class="green-dot"></i>当前目录可上传</span><span>4 个项目</span></div></main></div>
+      </div>
+    </section>
+  </main>
+
+  <section class="upload-tray" id="uploadTray" hidden aria-live="polite"><div class="upload-tray-head"><strong>正在上传到 FileShare</strong><button type="button" data-action="close-upload" aria-label="关闭上传状态">×</button></div><div class="upload-task"><div class="upload-task-top"><span id="uploadName">产品说明-新版本.pdf</span><span id="uploadPercent">68%</span></div><div class="progress"><i id="progressBar"></i></div><small>2.1 MB / 3.1 MB · 1.8 MB/s</small></div></section>
+  <div class="toast" id="toast" role="status"></div>
+
+<script>
+(() => {
+  const roots = [
+    { id: 'work', name: '工作资料', path: '/Users/trifolium/Work' },
+    { id: 'share', name: '公共素材', path: '/Volumes/Share' }
+  ];
+  const content = {
+    root: [
+      { kind: 'folder', name: '设计稿', meta: '文件夹', time: '今天 10:28' },
+      { kind: 'folder', name: '发布素材', meta: '文件夹', time: '昨天 19:04' },
+      { kind: 'file', name: '产品说明.pdf', meta: '2.4 MB', time: '今天 09:16' },
+      { kind: 'file', name: '演示视频.mp4', meta: '184 MB', time: '周一 16:42' }
+    ],
+    products: [
+      { kind: 'folder', name: 'FileShare', meta: '文件夹', time: '今天 10:28' },
+      { kind: 'folder', name: '素材归档', meta: '文件夹', time: '昨天 17:40' },
+      { kind: 'file', name: '产品说明.pdf', meta: '2.4 MB', time: '今天 09:16' },
+      { kind: 'file', name: '演示视频.mp4', meta: '184 MB', time: '周一 16:42' }
+    ],
+    fileshare: [
+      { kind: 'folder', name: '设计稿', meta: '文件夹', time: '今天 10:28' },
+      { kind: 'folder', name: '发布素材', meta: '文件夹', time: '昨天 19:04' },
+      { kind: 'file', name: '产品说明.pdf', meta: '2.4 MB', time: '今天 09:16' },
+      { kind: 'file', name: '演示视频.mp4', meta: '184 MB', time: '周一 16:42' }
+    ]
+  };
+  const state = { mode: 'admin', tab: 'items', layout: 'toolbar', path: 'fileshare', root: 'work' };
+  const $ = (sel) => document.querySelector(sel);
+  const $$ = (sel) => Array.from(document.querySelectorAll(sel));
+  const adminRows = [
+    { name: '工作资料', path: '/Users/trifolium/Work', hint: 'Web 端可浏览和上传', valid: true },
+    { name: '公共素材', path: '/Volumes/Share', hint: 'Web 端可浏览和上传', valid: true }
+  ];
+
+  function renderAdminDirectories() {
+    const root = $('#adminDirectoryList');
+    root.innerHTML = adminRows.map((row, index) => `
+      <div class="directory-row ${row.valid ? '' : 'invalid'}">
+        <div class="folder-icon">📁</div>
+        <div class="directory-name"><strong>${row.name}</strong><small class="${row.valid ? '' : 'invalid-text'}">${row.path} · ${row.valid ? row.hint : '目录暂不可用'}</small></div>
+        <div class="row-actions"><button class="button quiet" type="button" data-action="reveal-directory" data-index="${index}">打开位置</button><button class="button danger" type="button" data-action="remove-directory" data-index="${index}">移除</button></div>
+      </div>`).join('');
+  }
+
+  function renderToolbar() {
+    const items = content[state.path];
+    const table = $('#toolbarTable');
+    const parentRow = state.path === 'root' ? '' : '<div class="explorer-row explorer-parent-row" data-kind="parent" data-action="back"><div class="file-name"><span class="file-icon">↩</span><span>返回上级</span></div><span class="file-meta">—</span><span class="file-meta">—</span><span class="file-action">返回</span></div>';
+    table.innerHTML = `<div class="explorer-row"><span>名称</span><span>大小</span><span>修改时间</span><span></span></div>${parentRow}` + items.map(item => `
+      <div class="explorer-row" data-kind="${item.kind}" data-name="${item.name}"><div class="file-name"><span class="file-icon ${item.kind === 'file' ? 'file' : ''}">${item.kind === 'file' ? '▤' : '📁'}</span><span>${item.name}</span></div><span class="file-meta">${item.kind === 'file' ? item.meta : '—'}</span><span class="file-meta">${item.time}</span>${item.kind === 'folder' ? `<button class="file-action" type="button" data-action="enter" data-name="${item.name}">进入</button>` : `<button class="file-action" type="button" data-action="download" data-name="${item.name}">下载</button>`}</div>`).join('');
+    $('#toolbarCurrent').textContent = state.path === 'fileshare' ? 'FileShare' : state.path === 'products' ? '产品' : '工作资料';
+    $('#toolbarFooter').textContent = `${items.length} 个项目 · 实时同步 · 当前目录可上传`;
+  }
+
+  function renderSidebar() {
+    const items = content[state.path];
+    $('#sidebarGrid').innerHTML = items.map(item => `<div class="file-card" data-action="${item.kind === 'folder' ? 'enter' : 'download'}" data-kind="${item.kind}" data-name="${item.name}"><span class="file-icon ${item.kind === 'file' ? 'file' : ''}">${item.kind === 'file' ? '▤' : '📁'}</span><div class="file-card-copy"><strong>${item.name}</strong><small>${item.kind === 'file' ? `${item.meta} · 下载` : '文件夹'}</small></div></div>`).join('');
+    $('#sidebarCurrent').textContent = state.path === 'fileshare' ? 'FileShare' : state.path === 'products' ? '产品' : '工作资料';
+  }
+
+  function renderDirectory() {
+    renderToolbar();
+    renderSidebar();
+    $('#toolbarExplorer').hidden = false;
+    $('#sidebarExplorer').hidden = true;
+  }
+
+  function renderShell() {
+    const isAdmin = state.mode === 'admin';
+    if (isAdmin || state.tab !== 'directories') $('#uploadTray').hidden = true;
+    $('#brandSubtitle').textContent = isAdmin ? '管理端 · 共享服务运行中' : '来自：Trifolium-Mac · 局域网共享';
+    $('#statusText').textContent = isAdmin ? '局域网可访问' : '在线';
+    $$('[data-screen]').forEach(screen => { screen.hidden = true; });
+    const screenId = isAdmin ? `admin-${state.tab}` : `client-${state.tab}`;
+    $(`[data-screen="${screenId}"]`).hidden = false;
+    $$('.tabs .tab').forEach(tab => { tab.classList.toggle('active', tab.dataset.tab === state.tab); });
+    $$('.prototype-controls [data-mode]').forEach(button => button.classList.toggle('active', button.dataset.mode === state.mode));
+    if (state.mode === 'client' && state.tab === 'directories') renderDirectory();
+  }
+
+  function showToast(message) {
+    const toast = $('#toast');
+    toast.textContent = message;
+    toast.classList.add('show');
+    clearTimeout(showToast.timer);
+    showToast.timer = setTimeout(() => toast.classList.remove('show'), 1800);
+  }
+
+  function enterFolder(name) {
+    if (name === 'FileShare') state.path = 'fileshare';
+    else if (name === '设计稿' || name === '发布素材' || name === '素材归档') state.path = 'fileshare';
+    else state.path = 'products';
+    renderDirectory();
+  }
+
+  document.addEventListener('click', (event) => {
+    const target = event.target.closest('[data-action], [data-mode], [data-layout], [data-tab]');
+    if (!target) return;
+    if (target.dataset.mode) { state.mode = target.dataset.mode; state.tab = 'items'; renderShell(); return; }
+    if (target.dataset.layout) { state.layout = target.dataset.layout; renderDirectory(); return; }
+    if (target.dataset.tab) { state.tab = target.dataset.tab; renderShell(); return; }
+    const action = target.dataset.action;
+    if (action === 'add-directory') {
+      adminRows.push({ name: '新共享目录', path: '/Users/trifolium/New Folder', hint: 'Web 端可浏览和上传', valid: true });
+      renderAdminDirectories(); showToast('已加入共享目录'); return;
+    }
+    if (action === 'remove-directory') { adminRows.splice(Number(target.dataset.index), 1); renderAdminDirectories(); showToast('已移除共享目录'); return; }
+    if (action === 'reveal-directory') { showToast('已打开本机目录位置'); return; }
+    if (action === 'copy-link') { showToast('访问链接已复制'); return; }
+    if (action === 'download') { showToast(`开始下载 ${target.dataset.name || '文件'}`); return; }
+    if (action === 'enter') { enterFolder(target.dataset.name); return; }
+    if (action === 'back') { if (state.path !== 'root') { state.path = state.path === 'fileshare' ? 'products' : 'root'; renderDirectory(); } return; }
+    if (action === 'refresh') { showToast('目录已刷新'); return; }
+    if (action === 'close-upload') { $('#uploadTray').hidden = true; return; }
+    if (action === 'upload') {
+      $('#uploadTray').hidden = false;
+      $('#uploadName').textContent = state.path === 'fileshare' ? '产品说明-新版本.pdf' : '新上传文件.pdf';
+      showToast('已选择文件，开始上传');
+      setTimeout(() => { $('#progressBar').style.width = '100%'; $('#uploadPercent').textContent = '完成'; }, 800);
+    }
+  });
+  $('#toolbarTable').addEventListener('dblclick', (event) => {
+    const parentRow = event.target.closest('.explorer-parent-row');
+    if (parentRow) {
+      const nextPath = state.path === 'fileshare' ? 'products' : 'root';
+      state.path = nextPath;
+      renderDirectory();
+      return;
+    }
+    const row = event.target.closest('.explorer-row[data-kind="folder"]');
+    if (row) enterFolder(row.dataset.name);
+  });
+  $('#sidebarGrid').addEventListener('dblclick', (event) => {
+    const card = event.target.closest('.file-card[data-kind="folder"]');
+    if (card) enterFolder(card.dataset.name);
+  });
+  $('#rootSelect').addEventListener('change', (event) => { state.root = event.target.value; state.path = 'root'; renderDirectory(); showToast(`已切换到${roots.find(root => root.id === state.root).name}`); });
+  $$('.side-root').forEach(button => button.addEventListener('click', () => { $$('.side-root').forEach(item => item.classList.remove('active')); button.classList.add('active'); state.root = button.dataset.root; state.path = 'root'; renderDirectory(); }));
+  $$('.breadcrumbs').forEach(row => row.addEventListener('click', (event) => { const button = event.target.closest('[data-path]'); if (!button) return; state.path = button.dataset.path === 'root' ? 'root' : 'products'; renderDirectory(); }));
+  renderAdminDirectories();
+  renderShell();
+})();
+</script>
+</body>
+</html>
