@@ -591,6 +591,9 @@
     events.addEventListener('share-stopped', () => {
       if (state.events === events) handleShareStopped();
     });
+    events.addEventListener('directory-changed', () => {
+      window.FileShareDirectories?.refreshClientRoots?.();
+    });
     events.onopen = () => {
       if (events.__manuallyClosed || state.events !== events) return;
       events.__opened = true;

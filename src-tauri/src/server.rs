@@ -37,7 +37,9 @@ use windows_sys::Win32::Storage::FileSystem::{
 };
 
 use crate::assets;
-use crate::directories::{AdminDirectory, DirectoryManager, DirectoryError, PublicDirectory};
+use crate::directories::{
+    AdminDirectory, DirectoryError, DirectoryEvent, DirectoryManager, PublicDirectory,
+};
 use crate::downloads::{
     broadcast_download_events, download_snapshot, mark_download_started, record_download_bytes,
     update_download_speeds, DownloadProgress, DownloadPublicItem, DownloadSession,
@@ -778,6 +780,7 @@ async fn sse_events(
     impl futures_core::Stream<Item = Result<axum::response::sse::Event, std::convert::Infallible>>,
 > {
     let mut receiver = state.events.subscribe();
+    let mut directory_receiver = state.directories.subscribe();
     let mut stopped = state.share_stopped.subscribe();
     let initial = public_items(&read_items(&state).await.unwrap_or_default());
     let stream = stream! {
@@ -788,21 +791,41 @@ async fn sse_events(
         }
         yield Ok(axum::response::sse::Event::default().json_data(initial).unwrap());
         loop {
-            let result = tokio::select! {
+            enum EventMessage {
+                Items(Result<Vec<PublicItem>, broadcast::error::RecvError>),
+                Directory(DirectoryEvent),
+            }
+            let message = tokio::select! {
                 biased;
                 _ = stopped.changed() => {
                     yield Ok(share_stopped_event());
                     break;
                 }
-                result = receiver.recv() => result,
+                result = receiver.recv() => EventMessage::Items(result),
+                result = directory_receiver.recv() => match result {
+                    Ok(event) => EventMessage::Directory(event),
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => continue,
+                },
             };
-            match result {
-                Ok(items) => yield Ok(axum::response::sse::Event::default().json_data(items).unwrap()),
-                Err(broadcast::error::RecvError::Lagged(_)) => {
-                    let snapshot = public_items(&read_items(&state).await.unwrap_or_default());
-                    yield Ok(axum::response::sse::Event::default().json_data(snapshot).unwrap());
+            match message {
+                EventMessage::Directory(event) => {
+                    yield Ok(axum::response::sse::Event::default()
+                        .event("directory-changed")
+                        .json_data(serde_json::json!({
+                            "directoryId": event.directory_id,
+                            "path": event.relative_path,
+                        }))
+                        .unwrap());
                 }
-                Err(broadcast::error::RecvError::Closed) => break,
+                EventMessage::Items(result) => match result {
+                    Ok(items) => yield Ok(axum::response::sse::Event::default().json_data(items).unwrap()),
+                    Err(broadcast::error::RecvError::Lagged(_)) => {
+                        let snapshot = public_items(&read_items(&state).await.unwrap_or_default());
+                        yield Ok(axum::response::sse::Event::default().json_data(snapshot).unwrap());
+                    }
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
             }
         }
     };
@@ -1710,6 +1733,41 @@ mod tests {
                 assert_eq!(response.headers()[ACCESS_CONTROL_ALLOW_ORIGIN], "*");
             }
         }
+    }
+
+    #[tokio::test]
+    async fn directory_configuration_changes_notify_existing_event_streams() {
+        let dir = test_dir("directory-config-events");
+        fs::create_dir_all(&dir).await.unwrap();
+        let shared = dir.join("shared");
+        fs::create_dir_all(&shared).await.unwrap();
+        let state = test_state(&dir);
+        let response = client_router(state.clone()).oneshot(
+            Request::builder()
+                .uri("/api/events")
+                .body(Body::empty())
+                .unwrap(),
+        ).await.unwrap();
+        let mut stream = response.into_body().into_data_stream();
+        let initial = std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx))
+            .await
+            .unwrap()
+            .unwrap();
+        assert!(String::from_utf8_lossy(&initial).contains("data: []"));
+
+        state.directories.add(shared).await.unwrap();
+        let next = tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                let chunk = std::future::poll_fn(|cx| std::pin::Pin::new(&mut stream).poll_next(cx))
+                    .await
+                    .unwrap()
+                    .unwrap();
+                if String::from_utf8_lossy(&chunk).contains("event: directory-changed") {
+                    break chunk;
+                }
+            }
+        }).await.unwrap();
+        assert!(String::from_utf8_lossy(&next).contains("directoryId"));
     }
 
     #[tokio::test]

@@ -17,6 +17,7 @@
     uploadTasks: [],
     uploadTaskId: 0,
     uploadRunning: false,
+    clientRootsRefreshPending: false,
     shareEnded: false,
     initialized: false,
     loading: false
@@ -224,6 +225,20 @@
     await loadClientEntries(state.listing?.path || '');
   }
 
+  async function refreshClientRoots() {
+    if (state.role !== 'client') return;
+    if (state.clientLoading) {
+      state.clientRootsRefreshPending = true;
+      return;
+    }
+    try {
+      await loadClientRoots();
+    } catch (error) {
+      state.clientError = error?.message || String(error) || t('directoryReadFailed');
+      renderClientDirectories();
+    }
+  }
+
   async function loadClientEntries(path, options = {}) {
     if (!state.rootId || state.clientLoading) return;
     const previousPath = state.listing?.path;
@@ -242,6 +257,10 @@
       renderClientDirectories();
     } finally {
       state.clientLoading = false;
+      if (state.clientRootsRefreshPending) {
+        state.clientRootsRefreshPending = false;
+        refreshClientRoots();
+      }
     }
   }
 
@@ -436,6 +455,7 @@
     },
     refresh() {
       return refreshAdminDirectories();
-    }
+    },
+    refreshClientRoots
   };
 })();

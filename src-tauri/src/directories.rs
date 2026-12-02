@@ -263,6 +263,12 @@ impl DirectoryManager {
             entries.pop();
             return Err(DirectoryError::read_failed(format!("目录配置保存失败: {error}")));
         }
+        let directory_id = entries.last().map(|value| value.id.clone()).unwrap_or_default();
+        drop(entries);
+        self.emit(DirectoryEvent {
+            directory_id,
+            relative_path: String::new(),
+        }).await;
         Ok(public)
     }
 
@@ -270,6 +276,7 @@ impl DirectoryManager {
         let mut entries = self.entries.lock().await;
         let before = entries.len();
         let removed = entries.iter().find(|entry| entry.id == id).cloned();
+        let directory_id = removed.as_ref().map(|entry| entry.id.clone()).unwrap_or_default();
         entries.retain(|entry| entry.id != id);
         if entries.len() == before {
             return Err(DirectoryError::not_found("共享目录不存在"));
@@ -280,6 +287,11 @@ impl DirectoryManager {
             }
             return Err(DirectoryError::read_failed(format!("目录配置保存失败: {error}")));
         }
+        drop(entries);
+        self.emit(DirectoryEvent {
+            directory_id,
+            relative_path: String::new(),
+        }).await;
         Ok(())
     }
 
