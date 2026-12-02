@@ -167,12 +167,12 @@
         </div>
       </div>
       <div class="directory-security-note" role="note"><strong>⚠</strong><span>${t('directorySecurityWarning')}</span></div>
-      <div class="directory-browser-toolbar">
+      <div class="directory-browser-toolbar"><div class="directory-toolbar-actions">
         <select id="directoryRootSelect" class="directory-root-select" aria-label="${t('chooseDirectory')}">${rootOptions}</select>
         <button type="button" class="directory-toolbar-button" data-directory-action="refresh">↻ ${t('refreshPage')}</button>
         <button type="button" class="directory-toolbar-button primary" data-directory-action="upload"${state.shareEnded ? ' disabled' : ''}>↑ ${t('directoryUpload')}</button>
         <input id="directoryFileInput" type="file" multiple hidden>
-      </div>
+      </div></div>
       <div class="directory-breadcrumbs">${renderBreadcrumbs(listing)}</div>
       <div class="directory-browser-table" role="table" aria-label="${t('directoryBrowse')}">
         <div class="directory-browser-row directory-browser-header"><span>${t('directoryName')}</span><span>${t('directorySize')}</span><span>${t('directoryModified')}</span><span></span></div>
