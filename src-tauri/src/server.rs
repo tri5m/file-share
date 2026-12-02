@@ -15,7 +15,7 @@ use axum::{
             ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE,
             CONTENT_TYPE, RANGE,
         },
-        HeaderMap, HeaderValue, StatusCode,
+        HeaderMap, HeaderValue, Method, StatusCode, Uri,
     },
     response::{sse::KeepAlive, IntoResponse, Response, Sse},
     routing::{get, post},
@@ -217,6 +217,14 @@ impl AppError {
         }
     }
 
+    fn unauthorized(message: impl Into<String>) -> Self {
+        Self {
+            status: StatusCode::UNAUTHORIZED,
+            message: message.into(),
+            headers: HeaderMap::new(),
+        }
+    }
+
     fn range_not_satisfiable(file_size: u64) -> Self {
         let mut headers = HeaderMap::new();
         headers.insert(
@@ -356,6 +364,7 @@ fn client_router(state: AppState) -> Router {
         .route("/i18n.js", get(assets::i18n_js))
         .route("/styles.css", get(assets::styles_css))
         .route("/api/items", get(items))
+        .route("/api/directories/access-info", get(directory_access_info))
         .route("/api/directories", get(directory_roots))
         .route("/api/directories/:id/entries", get(directory_entries))
         .route("/api/directories/:id/download", get(download_directory))
@@ -431,6 +440,21 @@ pub async fn add_admin_local_files(paths: Vec<PathBuf>) -> Result<usize, String>
 
 pub async fn list_admin_directories() -> Result<Vec<AdminDirectory>, String> {
     Ok(running_state().await?.directories.list_admin().await)
+}
+
+pub async fn admin_directory_access() -> Result<crate::directories::DirectoryAccessInfo, String> {
+    Ok(running_state().await?.directories.access_info().await)
+}
+
+pub async fn set_admin_directory_password(
+    password: Option<String>,
+) -> Result<crate::directories::DirectoryAccessInfo, String> {
+    running_state()
+        .await?
+        .directories
+        .set_password(password)
+        .await
+        .map_err(|error| error.message)
 }
 
 pub async fn add_admin_directory(path: PathBuf) -> Result<PublicDirectory, String> {
@@ -528,7 +552,69 @@ async fn items(State(state): State<AppState>) -> AppResult<Json<Vec<PublicItem>>
     Ok(Json(public_items(&read_items(&state).await?)))
 }
 
-async fn directory_roots(State(state): State<AppState>) -> AppResult<Json<Vec<PublicDirectory>>> {
+async fn directory_access_info(
+    State(state): State<AppState>,
+) -> AppResult<Json<crate::directories::DirectoryAccessInfo>> {
+    Ok(Json(state.directories.access_info().await))
+}
+
+fn query_value(uri: &Uri, key: &str) -> Option<String> {
+    uri.query()?.split('&').find_map(|part| {
+        let (name, value) = part.split_once('=')?;
+        if name != key {
+            return None;
+        }
+        urlencoding::decode(value).ok().map(|value| value.into_owned())
+    })
+}
+
+fn canonical_target(uri: &Uri) -> String {
+    let Some(query) = uri.query() else {
+        return uri.path().to_string();
+    };
+    let filtered = query
+        .split('&')
+        .filter(|part| !part.starts_with("nonce=") && !part.starts_with("signature="))
+        .collect::<Vec<_>>();
+    if filtered.is_empty() {
+        uri.path().to_string()
+    } else {
+        format!("{}?{}", uri.path(), filtered.join("&"))
+    }
+}
+
+async fn authorize_directory_request(
+    state: &AppState,
+    headers: &HeaderMap,
+    method: &Method,
+    uri: &Uri,
+) -> AppResult<()> {
+    let nonce = headers
+        .get("x-directory-nonce")
+        .and_then(|value| value.to_str().ok())
+        .map(ToOwned::to_owned)
+        .or_else(|| query_value(uri, "nonce"))
+        .unwrap_or_default();
+    let signature = headers
+        .get("x-directory-signature")
+        .and_then(|value| value.to_str().ok())
+        .map(ToOwned::to_owned)
+        .or_else(|| query_value(uri, "signature"))
+        .unwrap_or_default();
+    state
+        .directories
+        .verify_request(method.as_str(), &canonical_target(uri), &nonce, &signature)
+        .await
+        .map_err(directory_error)
+}
+
+async fn directory_roots(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    method: Method,
+    uri: Uri,
+) -> AppResult<Json<Vec<PublicDirectory>>> {
+    authorize_directory_request(&state, &headers, &method, &uri).await?;
     Ok(Json(state.directories.list().await))
 }
 
@@ -536,7 +622,11 @@ async fn directory_entries(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
     Query(query): Query<DirectoryPathQuery>,
+    headers: HeaderMap,
+    method: Method,
+    uri: Uri,
 ) -> AppResult<Json<crate::directories::DirectoryListing>> {
+    authorize_directory_request(&state, &headers, &method, &uri).await?;
     state
         .directories
         .list_entries(&id, query.path.as_deref().unwrap_or(""))
@@ -550,7 +640,10 @@ async fn download_directory(
     AxumPath(id): AxumPath<String>,
     Query(query): Query<DirectoryPathQuery>,
     headers: HeaderMap,
+    method: Method,
+    uri: Uri,
 ) -> AppResult<Response> {
+    authorize_directory_request(&state, &headers, &method, &uri).await?;
     let resolved = state
         .directories
         .resolve(&id, query.path.as_deref().unwrap_or(""))
@@ -641,8 +734,12 @@ async fn directory_upload(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
     Query(query): Query<DirectoryPathQuery>,
+    headers: HeaderMap,
+    method: Method,
+    uri: Uri,
     mut multipart: Multipart,
 ) -> AppResult<Json<crate::directories::DirectoryListing>> {
+    authorize_directory_request(&state, &headers, &method, &uri).await?;
     let relative_path = query.path.as_deref().unwrap_or("");
     let resolved = state
         .directories
@@ -711,8 +808,13 @@ async fn directory_events(
     State(state): State<AppState>,
     AxumPath(id): AxumPath<String>,
     Query(query): Query<DirectoryPathQuery>,
-) -> Sse<impl futures_core::Stream<Item = Result<axum::response::sse::Event, std::convert::Infallible>>>
-{
+    headers: HeaderMap,
+    method: Method,
+    uri: Uri,
+) -> AppResult<
+    Sse<impl futures_core::Stream<Item = Result<axum::response::sse::Event, std::convert::Infallible>>>,
+> {
+    authorize_directory_request(&state, &headers, &method, &uri).await?;
     let path = query.path.unwrap_or_default();
     let mut stopped = state.share_stopped.subscribe();
     let stream = stream! {
@@ -745,11 +847,12 @@ async fn directory_events(
             }
         }
     };
-    Sse::new(stream).keep_alive(KeepAlive::default())
+    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
 }
 
 fn directory_error(error: DirectoryError) -> AppError {
     match error.code {
+        "directory_unauthorized" => AppError::unauthorized(error.message),
         "directory_not_found" => AppError::not_found(error.message),
         "directory_permission_denied" => AppError::forbidden(error.message),
         "directory_path_invalid" | "directory_not_a_folder" => AppError::bad_request(error.message),

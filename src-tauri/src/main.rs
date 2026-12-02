@@ -148,6 +148,18 @@ async fn list_admin_directories() -> Result<Vec<directories::AdminDirectory>, St
 }
 
 #[tauri::command]
+async fn get_admin_directory_access() -> Result<directories::DirectoryAccessInfo, String> {
+    server::admin_directory_access().await
+}
+
+#[tauri::command]
+async fn set_admin_directory_password(
+    password: Option<String>,
+) -> Result<directories::DirectoryAccessInfo, String> {
+    server::set_admin_directory_password(password).await
+}
+
+#[tauri::command]
 async fn add_admin_local_files(paths: Vec<String>) -> Result<usize, String> {
     server::add_admin_local_files(paths.into_iter().map(PathBuf::from).collect()).await
 }
@@ -451,6 +463,8 @@ fn main() {
             remove_admin_directory,
             reveal_admin_directory,
             list_admin_directories,
+            get_admin_directory_access,
+            set_admin_directory_password,
             add_admin_local_files,
             publish_admin_text,
             update_admin_text,

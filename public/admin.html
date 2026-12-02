@@ -79,8 +79,19 @@
         </div>
         <div class="directory-security-note" role="note">
           <strong>⚠</strong>
-          <span data-i18n="directorySecurityWarning">共享目录会对同一局域网内的访问者开放，请只共享可信目录。</span>
+          <span data-i18n="directorySecurityWarning">共享目录会对同一局域网内的访问者开放，请只共享可信目录。请妥善管理共享范围与访问密码，因使用本功能导致的文件泄露或数据损失均与本软件无关。</span>
         </div>
+        <form id="directoryPasswordForm" class="directory-password-bar">
+          <div class="directory-password-meta">
+            <strong data-i18n="directoryPasswordTitle">访问密码</strong>
+            <span id="directoryPasswordStatus" class="directory-password-status" data-i18n="directoryPasswordUnset">未设置（Web 端可直接浏览）</span>
+          </div>
+          <div class="directory-password-controls">
+            <input id="directoryPasswordInput" type="password" autocomplete="new-password" placeholder="输入目录访问密码" data-i18n-placeholder="directoryPasswordPlaceholder">
+            <button id="directoryPasswordSave" type="submit" class="secondary" data-i18n="directoryPasswordSave">保存密码</button>
+            <button id="directoryPasswordClear" type="button" class="secondary" hidden data-i18n="directoryPasswordClear">清除密码</button>
+          </div>
+        </form>
         <div id="adminDirectories" class="directory-list"></div>
         <div id="directoryEmpty" class="directory-empty" hidden data-i18n="directoryEmpty">暂无共享目录</div>
       </section>
