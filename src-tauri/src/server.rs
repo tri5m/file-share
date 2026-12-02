@@ -1990,6 +1990,8 @@ mod tests {
         fs::create_dir_all(root.join("nested")).await.unwrap();
         fs::create_dir_all(root.join("other-folder")).await.unwrap();
         fs::write(root.join(".hidden"), b"hidden").await.unwrap();
+        fs::write(root.join(".git"), b"project metadata").await.unwrap();
+        fs::write(root.join(".env"), b"project settings").await.unwrap();
         fs::write(root.join(".DS_Store"), b"system").await.unwrap();
         fs::write(root.join("Thumbs.db"), b"system").await.unwrap();
         fs::write(root.join("~$draft.docx"), b"temporary").await.unwrap();
@@ -2014,7 +2016,9 @@ mod tests {
             .await
             .unwrap();
         let listing: crate::directories::DirectoryListing = serde_json::from_slice(&body).unwrap();
-        assert!(!listing.entries.iter().any(|entry| entry.name == ".hidden"));
+        assert!(listing.entries.iter().any(|entry| entry.name == ".hidden"));
+        assert!(listing.entries.iter().any(|entry| entry.name == ".git"));
+        assert!(listing.entries.iter().any(|entry| entry.name == ".env"));
         assert!(!listing.entries.iter().any(|entry| entry.name == ".DS_Store"));
         assert!(!listing.entries.iter().any(|entry| entry.name == "Thumbs.db"));
         assert!(!listing.entries.iter().any(|entry| entry.name == "~$draft.docx"));
@@ -2033,7 +2037,7 @@ mod tests {
             .clone()
             .oneshot(
                 Request::builder()
-                    .uri(format!("/api/directories/{}/entries?path=.hidden", directory.id))
+                    .uri(format!("/api/directories/{}/entries?path=.DS_Store", directory.id))
                     .body(Body::empty())
                     .unwrap(),
             )
