@@ -661,6 +661,9 @@ async fn directory_upload(
             .file_name()
             .map(safe_name)
             .unwrap_or_else(|| "file".to_string());
+        if crate::directories::is_hidden_or_system_name(&filename) {
+            return Err(AppError::bad_request("不支持上传系统隐藏或临时文件"));
+        }
         let upload = create_upload_temp_file(state.upload_temp_dir.path()).await?;
         let mut pending = PendingUpload::new(upload.0);
         let mut file = upload.1;
@@ -1922,12 +1925,17 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn directory_listing_exposes_hidden_files_and_rejects_traversal() {
+    async fn directory_listing_hides_system_files_and_sorts_directories_first() {
         let dir = test_dir("directory-listing");
         fs::create_dir_all(&dir).await.unwrap();
         let root = dir.join("shared");
         fs::create_dir_all(root.join("nested")).await.unwrap();
+        fs::create_dir_all(root.join("other-folder")).await.unwrap();
         fs::write(root.join(".hidden"), b"hidden").await.unwrap();
+        fs::write(root.join(".DS_Store"), b"system").await.unwrap();
+        fs::write(root.join("Thumbs.db"), b"system").await.unwrap();
+        fs::write(root.join("~$draft.docx"), b"temporary").await.unwrap();
+        fs::write(root.join("normal.txt"), b"file").await.unwrap();
         fs::write(root.join("nested").join("file.txt"), b"file").await.unwrap();
         let state = test_state(&dir);
         let directory = state.directories.add(root).await.unwrap();
@@ -1948,8 +1956,32 @@ mod tests {
             .await
             .unwrap();
         let listing: crate::directories::DirectoryListing = serde_json::from_slice(&body).unwrap();
-        assert!(listing.entries.iter().any(|entry| entry.name == ".hidden"));
+        assert!(!listing.entries.iter().any(|entry| entry.name == ".hidden"));
+        assert!(!listing.entries.iter().any(|entry| entry.name == ".DS_Store"));
+        assert!(!listing.entries.iter().any(|entry| entry.name == "Thumbs.db"));
+        assert!(!listing.entries.iter().any(|entry| entry.name == "~$draft.docx"));
         assert!(listing.entries.iter().any(|entry| entry.name == "nested"));
+        assert!(listing.entries.iter().any(|entry| entry.name == "normal.txt"));
+        let first_file = listing
+            .entries
+            .iter()
+            .position(|entry| entry.kind == "file")
+            .unwrap();
+        assert!(listing.entries[..first_file]
+            .iter()
+            .all(|entry| entry.kind == "directory"));
+
+        let hidden_response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/api/directories/{}/entries?path=.hidden", directory.id))
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(hidden_response.status(), StatusCode::NOT_FOUND);
 
         let response = app
             .oneshot(
