@@ -663,9 +663,6 @@ async fn directory_upload(
             .file_name()
             .map(safe_name)
             .unwrap_or_else(|| "file".to_string());
-        if crate::directories::is_hidden_or_system_name(&filename) {
-            return Err(AppError::bad_request("不支持上传系统隐藏或临时文件"));
-        }
         let upload = create_upload_temp_file(state.upload_temp_dir.path()).await?;
         let mut pending = PendingUpload::new(upload.0);
         let mut file = upload.1;
@@ -1993,6 +1990,7 @@ mod tests {
         fs::write(root.join(".git"), b"project metadata").await.unwrap();
         fs::write(root.join(".env"), b"project settings").await.unwrap();
         fs::write(root.join(".DS_Store"), b"system").await.unwrap();
+        fs::write(root.join(".$mac-temp"), b"system").await.unwrap();
         fs::write(root.join("Thumbs.db"), b"system").await.unwrap();
         fs::write(root.join("~$draft.docx"), b"temporary").await.unwrap();
         fs::write(root.join("normal.txt"), b"file").await.unwrap();
@@ -2020,10 +2018,12 @@ mod tests {
         assert!(listing.entries.iter().any(|entry| entry.name == ".git"));
         assert!(listing.entries.iter().any(|entry| entry.name == ".env"));
         assert!(!listing.entries.iter().any(|entry| entry.name == ".DS_Store"));
+        assert!(!listing.entries.iter().any(|entry| entry.name == ".$mac-temp"));
         assert!(!listing.entries.iter().any(|entry| entry.name == "Thumbs.db"));
         assert!(!listing.entries.iter().any(|entry| entry.name == "~$draft.docx"));
         assert!(listing.entries.iter().any(|entry| entry.name == "nested"));
         assert!(listing.entries.iter().any(|entry| entry.name == "normal.txt"));
+        assert!(fs::metadata(dir.join("shared/.DS_Store")).await.is_ok());
         let first_file = listing
             .entries
             .iter()
@@ -2032,18 +2032,6 @@ mod tests {
         assert!(listing.entries[..first_file]
             .iter()
             .all(|entry| entry.kind == "directory"));
-
-        let hidden_response = app
-            .clone()
-            .oneshot(
-                Request::builder()
-                    .uri(format!("/api/directories/{}/entries?path=.DS_Store", directory.id))
-                    .body(Body::empty())
-                    .unwrap(),
-            )
-            .await
-            .unwrap();
-        assert_eq!(hidden_response.status(), StatusCode::NOT_FOUND);
 
         let response = app
             .oneshot(

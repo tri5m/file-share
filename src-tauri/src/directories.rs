@@ -162,6 +162,7 @@ pub(crate) fn is_hidden_or_system_name(name: &str) -> bool {
             | "dumpstack.log.tmp"
     ) || lower.starts_with("~$")
         || lower.starts_with("~lock.")
+        || lower.starts_with(".$")
         || lower.starts_with("._")
         || lower.starts_with(".~lock.")
         || lower.starts_with(".trash-")
@@ -381,11 +382,6 @@ impl DirectoryManager {
             .await
             .map_err(|error| DirectoryError::from_io(error, "共享目录"))?;
         let relative = validate_relative_path(relative_path)?;
-        if relative.components().any(|component| {
-            matches!(component, Component::Normal(value) if is_hidden_or_system_name(&value.to_string_lossy()))
-        }) {
-            return Err(DirectoryError::not_found("路径不存在"));
-        }
         let candidate = root.join(&relative);
         let absolute = fs::canonicalize(&candidate)
             .await
