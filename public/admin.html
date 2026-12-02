@@ -59,7 +59,10 @@
 
       <section id="itemsPanel" class="panel list-panel content-view-panel">
         <div class="section-head">
-          <h2 data-i18n="sharedList">共享列表</h2>
+          <div class="section-title-group">
+            <h2 data-i18n="sharedList">共享列表</h2>
+            <button id="clearItemsButton" class="clear-list-link" type="button" data-open="clearItemsDialog" data-i18n="clearSharedList" hidden>清空列表</button>
+          </div>
           <div class="list-actions">
             <span id="status" data-i18n="connecting">连接中</span>
             <button class="header-button text-action" data-open="textDialog" data-i18n="publishText">📝 发布文本</button>
@@ -179,6 +182,22 @@
         <div class="client-link-box qr-dialog-link">
           <span id="qrDialogUrlText"></span>
           <button id="qrDialogCopyButton" class="nav-link" type="button" data-i18n="copyLink">复制链接</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog id="clearItemsDialog" class="modal clear-items-modal" aria-labelledby="clearItemsDialogTitle">
+      <form method="dialog" class="modal-shell">
+        <div class="modal-head">
+          <h2 id="clearItemsDialogTitle" data-i18n="clearSharedListTitle">清空共享列表</h2>
+          <button class="icon-button" value="cancel" aria-label="关闭" data-i18n-aria-label="close">×</button>
+        </div>
+      </form>
+      <div class="modal-body clear-items-body">
+        <p data-i18n="clearSharedListConfirm">确定清空共享列表中的全部文件和文本吗？此操作仅取消分享，不会删除本机磁盘文件，也不会影响目录共享。</p>
+        <div class="clear-items-actions">
+          <button id="cancelClearItems" type="button" class="secondary" data-i18n="cancel">取消</button>
+          <button id="confirmClearItems" type="button" class="danger" data-i18n="clearSharedListSubmit">确认清空</button>
         </div>
       </div>
     </dialog>

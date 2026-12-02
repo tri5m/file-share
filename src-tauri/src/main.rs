@@ -180,6 +180,11 @@ async fn remove_admin_item(id: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn clear_admin_items() -> Result<usize, String> {
+    server::clear_admin_items().await
+}
+
+#[tauri::command]
 async fn download_admin_file(id: String) -> Result<(), String> {
     let suggested_name = server::download_filename(&id).await?;
     let target = rfd::FileDialog::new()
@@ -469,6 +474,7 @@ fn main() {
             publish_admin_text,
             update_admin_text,
             remove_admin_item,
+            clear_admin_items,
             download_admin_file,
             reveal_admin_file,
             share_pasted_admin_files,

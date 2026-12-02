@@ -150,6 +150,10 @@
 
   function render() {
     const root = $('items');
+    const clearButton = $('clearItemsButton');
+    if (clearButton) {
+      clearButton.hidden = !state.items.length;
+    }
     if (!state.items.length) {
       root.innerHTML = `<div class="empty">${t('empty')}</div>`;
       return;
@@ -1500,6 +1504,25 @@
         } catch (error) {
           showToast(String(error), 'error');
         }
+      }
+    });
+
+    // 管理端一键清空共享列表弹窗确认逻辑
+    $('cancelClearItems')?.addEventListener('click', () => {
+      $('clearItemsDialog')?.close();
+    });
+    $('confirmClearItems')?.addEventListener('click', async () => {
+      if (state.role !== 'admin' || !state.isTauri) return;
+      const confirmButton = $('confirmClearItems');
+      if (confirmButton) confirmButton.disabled = true;
+      try {
+        await window.__TAURI__.core.invoke('clear_admin_items');
+        $('clearItemsDialog')?.close();
+        showToast(t('sharedListCleared'), 'success');
+      } catch (error) {
+        showToast(String(error), 'error');
+      } finally {
+        if (confirmButton) confirmButton.disabled = false;
       }
     });
   }

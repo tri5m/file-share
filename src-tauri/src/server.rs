@@ -499,6 +499,12 @@ pub async fn remove_admin_item(id: String) -> Result<(), String> {
         .map_err(|error| error.message)
 }
 
+/// 清空共享列表中的所有文件和文本条目（仅移出共享列表，不删除本机磁盘文件）。
+pub async fn clear_admin_items() -> Result<usize, String> {
+    let state = running_state().await?;
+    clear_items(&state).await.map_err(|error| error.message)
+}
+
 pub async fn update_admin_text(id: String, content: String) -> Result<(), String> {
     let state = running_state().await?;
     update_text_item(&state, &id, content)
@@ -1274,6 +1280,20 @@ async fn remove_item(state: &AppState, id: &str) -> AppResult<()> {
     write_items_unlocked(&state, &items).await?;
     let _ = state.events.send(public_items(&items));
     Ok(())
+}
+
+/// 加锁原子清空共享列表并通过 SSE 广播空列表给所有已连接客户端；不会删除任何本机文件。
+async fn clear_items(state: &AppState) -> AppResult<usize> {
+    let _guard = state.lock.lock().await;
+    let items = read_items_unlocked(state).await?;
+    let removed_count = items.len();
+    if removed_count == 0 {
+        return Ok(0);
+    }
+    let empty: Vec<Item> = Vec::new();
+    write_items_unlocked(state, &empty).await?;
+    let _ = state.events.send(Vec::new());
+    Ok(removed_count)
 }
 
 async fn add_items(state: &AppState, mut new_items: Vec<Item>) -> AppResult<Vec<PublicItem>> {
@@ -2282,6 +2302,46 @@ mod tests {
         let primary: Vec<Item> =
             serde_json::from_slice(&fs::read(&data_path).await.unwrap()).unwrap();
         assert_eq!(primary[0].id, "restored");
+        fs::remove_dir_all(dir).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn clearing_items_empties_list_broadcasts_and_preserves_local_files() {
+        let dir = test_dir("clear-items");
+        fs::create_dir_all(&dir).await.unwrap();
+        let source_file = dir.join("keep-me.txt");
+        fs::write(&source_file, b"important data").await.unwrap();
+
+        let state = test_state(&dir);
+        let mut events = state.events.subscribe();
+        add_local_file_paths(&state, vec![source_file.clone()])
+            .await
+            .unwrap();
+        let _ = add_text_item(&state, "hello".to_string(), "admin")
+            .await
+            .unwrap();
+        assert_eq!(read_items(&state).await.unwrap().len(), 2);
+
+        let cleared = clear_items(&state).await.unwrap();
+        assert_eq!(cleared, 2);
+        assert!(read_items(&state).await.unwrap().is_empty());
+        assert!(source_file.exists());
+        assert_eq!(fs::read(&source_file).await.unwrap(), b"important data");
+
+        let latest = tokio::time::timeout(Duration::from_secs(1), async {
+            loop {
+                let snapshot = events.recv().await.unwrap();
+                if snapshot.is_empty() {
+                    break snapshot;
+                }
+            }
+        })
+        .await
+        .expect("clearing items should broadcast empty list");
+        assert!(latest.is_empty());
+
+        // Clearing an already empty list is a safe no-op returning 0.
+        assert_eq!(clear_items(&state).await.unwrap(), 0);
         fs::remove_dir_all(dir).await.unwrap();
     }
 }

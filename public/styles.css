@@ -978,6 +978,54 @@ button.danger:hover {
   background: var(--file-action-hover);
 }
 
+.section-title-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.clear-list-link {
+  width: auto;
+  min-height: 0;
+  padding: 3px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--surface-soft);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+
+.clear-list-link:hover {
+  color: var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 35%, var(--line));
+  background: color-mix(in srgb, var(--danger) 10%, var(--surface));
+}
+
+.clear-items-modal {
+  max-width: 420px;
+}
+
+.clear-items-body p {
+  margin: 0 0 16px;
+  color: var(--text-soft);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.clear-items-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.clear-items-actions button {
+  width: auto;
+  min-width: 84px;
+}
+
 .section-head {
   display: flex;
   align-items: center;
