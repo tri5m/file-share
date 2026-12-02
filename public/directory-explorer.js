@@ -52,7 +52,7 @@
         <div class="directory-icon" aria-hidden="true">📁</div>
         <div class="directory-main">
           <strong>${escapeHtml(directory.name)}</strong>
-          <small>${escapeHtml(directory.path)} · ${escapeHtml(directory.available ? t('directoryAvailable') : t('directoryUnavailable'))}</small>
+          <small title="${escapeHtml(directory.path)}">${escapeHtml(directory.path)} · ${escapeHtml(directory.available ? t('directoryAvailable') : t('directoryUnavailable'))}</small>
         </div>
         <div class="directory-actions">
           <button class="secondary" type="button" data-directory-action="reveal" data-directory-id="${escapeHtml(directory.id)}">${t('directoryOpenLocation')}</button>
@@ -151,11 +151,11 @@
     const entries = listing.entries.map((entry) => {
       const unavailable = !entry.available;
       const isFolder = entry.kind === 'directory';
-      return `<div class="directory-browser-row${unavailable ? ' directory-entry-unavailable' : ''}" data-directory-kind="${entry.kind}" data-directory-path="${escapeHtml(entry.path)}" data-directory-action="${isFolder ? 'enter' : 'download'}">
-        <div class="directory-entry-name"><span class="directory-entry-icon ${isFolder ? '' : 'file'}">${isFolder ? '📁' : '▤'}</span><span>${escapeHtml(entry.name)}</span></div>
+      return `<div class="directory-browser-row${unavailable ? ' directory-entry-unavailable' : ''}" data-directory-kind="${entry.kind}" data-directory-path="${escapeHtml(entry.path)}">
+        <div class="directory-entry-name" title="${escapeHtml(entry.name)}"><span class="directory-entry-icon ${isFolder ? '' : 'file'}">${isFolder ? '📁' : '▤'}</span><span>${escapeHtml(entry.name)}</span></div>
         <span>${isFolder ? '—' : formatSize(entry.size)}</span>
         <span>${entry.modifiedAt ? formatTime(entry.modifiedAt) : '—'}</span>
-        ${isFolder ? `<button type="button" class="directory-entry-action"${unavailable ? ' disabled' : ''}>${t('directoryEnter')}</button>` : `<button type="button" class="directory-entry-action"${unavailable ? ' disabled' : ''}>${t('download')}</button>`}
+        ${isFolder ? '<span></span>' : `<button type="button" class="directory-entry-action" data-directory-action="download"${unavailable ? ' disabled' : ''}>${t('download')}</button>`}
       </div>`;
     }).join('');
     root.innerHTML = `
@@ -191,10 +191,10 @@
   function renderBreadcrumbs(listing) {
     const parts = listing.path ? listing.path.split('/').filter(Boolean) : [];
     let current = '';
-    const rootButton = `<button type="button" data-directory-action="navigate" data-directory-path="">${escapeHtml(listing.directory.name)}</button>`;
+    const rootButton = `<button type="button" title="${escapeHtml(listing.directory.name)}" data-directory-action="navigate" data-directory-path="">${escapeHtml(listing.directory.name)}</button>`;
     const buttons = parts.map((part) => {
       current = current ? `${current}/${part}` : part;
-      return `<span>/</span><button type="button" data-directory-action="navigate" data-directory-path="${escapeHtml(current)}">${escapeHtml(part)}</button>`;
+      return `<span>/</span><button type="button" title="${escapeHtml(part)}" data-directory-action="navigate" data-directory-path="${escapeHtml(current)}">${escapeHtml(part)}</button>`;
     });
     return `${rootButton}${buttons.join('')}`;
   }
@@ -337,7 +337,6 @@
       const type = action.dataset.directoryAction;
       if (type === 'refresh') refreshClientDirectories();
       if (type === 'navigate' || type === 'back') loadClientEntries(action.dataset.directoryPath || action.closest('[data-directory-path]')?.dataset.directoryPath || '');
-      if (type === 'enter') loadClientEntries(action.closest('[data-directory-path]')?.dataset.directoryPath || '');
       if (type === 'download') window.location.href = clientDownloadUrl(action.closest('[data-directory-path]')?.dataset.directoryPath || '');
       if (type === 'upload') $('directoryFileInput')?.click();
       if (type === 'upload-retry') {

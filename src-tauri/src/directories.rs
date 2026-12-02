@@ -270,13 +270,17 @@ impl DirectoryManager {
 
         let entries = read_directory_entries(&resolved.root, &resolved.absolute).await?;
         let path = relative_string(&resolved.relative);
-        let parent_path = resolved
-            .relative
-            .parent()
-            .and_then(|parent| {
-                let value = relative_string(parent);
-                if value.is_empty() { None } else { Some(value) }
-            });
+        let parent_path = if resolved.relative.as_os_str().is_empty() {
+            None
+        } else {
+            Some(
+                resolved
+                    .relative
+                    .parent()
+                    .map(relative_string)
+                    .unwrap_or_default(),
+            )
+        };
         let directory = self
             .public_directory(id)
             .await
