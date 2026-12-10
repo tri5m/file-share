@@ -32,6 +32,15 @@ xattr -dr com.apple.quarantine /Applications/FileShare.app
 
 macOS `.dmg` 安装包内也会附带一个名为“损坏修复”的可执行文件。把 `FileShare.app` 拖到 `/Applications` 后，也可以双击这个文件完成同样的修复。
 
+### Code Signing Policy
+
+Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).
+
+- **Committers and reviewers**: [@tri5m (Trifolium Wang)](https://github.com/tri5m)
+- **Approvers**: [@tri5m (Trifolium Wang)](https://github.com/tri5m)
+- **Build provenance**: Windows release binaries and installers are built exclusively via GitHub Actions ([.github/workflows/release.yml](.github/workflows/release.yml)) from this public repository.
+- **Privacy policy**: This program transfers shared files and text strictly within the user's local network; for full details including update checks, see [PRIVACY.md](PRIVACY.md).
+
 ## 开发介绍
 
 项目分成三层：
@@ -134,7 +143,11 @@ GitHub Actions 发布前，需要在仓库 Settings -> Secrets and variables -> 
 
 已安装的桌面应用可以通过系统托盘菜单里的“检查更新”获取新版本。Windows 系统托盘菜单还提供“关于”弹窗，展示版本、作者和项目地址。局域网 Web 客户端不需要单独更新，刷新页面即可使用当前桌面应用内置的新客户端页面。
 
+## 隐私政策 / Privacy Policy
 
+FileShare 仅在局域网内直传文件与文本，不收集任何个人数据、遥测统计或使用行为信息；桌面端唯一的外部网络请求为版本更新检查。完整说明请参阅 [隐私政策 / Privacy Policy](PRIVACY.md)。
+
+FileShare transfers files and text strictly within your local area network (LAN) and collects no personal data, analytics, or telemetry. For full details on local storage and update checks, see [PRIVACY.md](PRIVACY.md).
 
 #### 推广
 
