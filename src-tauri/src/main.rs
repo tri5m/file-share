@@ -61,7 +61,7 @@ fn acquire_instance_guard() -> Result<InstanceGuard, String> {
         .open(path)
         .map_err(|error| error.to_string())?;
     if unsafe { libc::flock(lock_file.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0 {
-        return Err("FileShare 已经在运行中".to_string());
+        return Err(tr("already_running", &[]));
     }
     Ok(InstanceGuard { lock_file })
 }
@@ -120,7 +120,7 @@ fn pick_admin_files() -> Result<Vec<String>, String> {
 #[tauri::command]
 fn pick_admin_directory() -> Result<Option<String>, String> {
     let directory = rfd::FileDialog::new()
-        .set_title("选择要共享的目录")
+        .set_title(tr("pick_admin_directory", &[]))
         .set_directory(dirs::home_dir().unwrap_or_else(std::env::temp_dir))
         .pick_folder();
     Ok(directory.map(|path| path.to_string_lossy().to_string()))
@@ -446,7 +446,7 @@ fn main() {
         Err(error) => {
             rfd::MessageDialog::new()
                 .set_title("FileShare")
-                .set_description(format!("无法打开 FileShare：{error}"))
+                .set_description(tr("open_app_failed", &[("error", error.to_string())]))
                 .set_level(rfd::MessageLevel::Error)
                 .show();
             return;
@@ -623,7 +623,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
                         show_message(
                             rfd::MessageLevel::Error,
                             &tr("update_failed", &[]),
-                            &format!("{}: {error}", tr("update_failed", &[])),
+                            &error,
                         );
                     }
                     set_tray_update_checking(&app, false);
@@ -919,7 +919,7 @@ async fn check_for_updates_inner(app: AppHandle) -> Result<(), String> {
         .timeout(Duration::from_secs(5))
         .build()
         .map_err(|error| {
-            let err_msg = format!("创建updater失败: {}", error);
+            let err_msg = tr("updater_init_failed", &[("error", error.to_string())]);
             println!("{}", err_msg);
             err_msg
         })?;
@@ -927,7 +927,7 @@ async fn check_for_updates_inner(app: AppHandle) -> Result<(), String> {
     println!("正在检查更新...");
 
     let update = updater.check().await.map_err(|error| {
-        let err_msg = format!("检查更新失败: {}", error);
+        let err_msg = tr("update_check_failed", &[("error", error.to_string())]);
         println!("{}", err_msg);
         err_msg
     })?;
@@ -960,15 +960,18 @@ async fn check_for_updates_inner(app: AppHandle) -> Result<(), String> {
 
     println!("发现新版本: {} (当前: {})", new_version, current_version);
 
-    let message = format!(
-        "发现新版本 {}\n当前版本: {}\n\n{}\n\n是否立即下载并安装？安装完成后应用将自动重启。",
-        new_version,
-        current_version,
-        if update_body.is_empty() {
-            "查看 GitHub 发布页面了解更新内容"
-        } else {
-            &update_body
-        }
+    let notes = if update_body.is_empty() {
+        tr("update_notes_fallback", &[])
+    } else {
+        update_body
+    };
+    let message = tr(
+        "update_prompt",
+        &[
+            ("new_version", new_version),
+            ("current_version", current_version),
+            ("notes", notes),
+        ],
     );
 
     let result = rfd::MessageDialog::new()
@@ -999,7 +1002,7 @@ async fn check_for_updates_inner(app: AppHandle) -> Result<(), String> {
         )
         .await
         .map_err(|error| {
-            let err_msg = format!("下载或安装失败: {}", error);
+            let err_msg = tr("update_install_failed", &[("error", error.to_string())]);
             println!("{}", err_msg);
             err_msg
         })?;

@@ -16,6 +16,7 @@
       shareDropHint: '文件会以本机路径方式共享，不会复制到应用目录',
       startShare: '启动分享',
       port: '端口号',
+      sharedContent: '共享内容',
       sharedList: '共享列表',
       sharedDirectories: '目录共享',
       directoryBrowse: '目录浏览',
@@ -54,13 +55,16 @@
       directoryUploadDone: '上传完成',
       directoryUploadFailed: '上传失败，请重试',
       directoryRetry: '重试',
+      directoryRefresh: '刷新',
       directoryReadFailed: '目录读取失败，请刷新重试',
       directoryName: '名称',
       directorySize: '大小',
       directoryModified: '修改时间',
+      directoryItemSingular: '个项目',
       directoryItems: '个项目',
       directoryLimitHint: '最多显示 {limit} 项',
       directoryLive: '实时同步',
+      directoryRootSingular: '个共享根目录',
       directoryRoots: '个共享根目录',
       directoryUnavailableShort: '不可用',
       directoryUnavailableAll: '共享目录当前都不可用',
@@ -185,6 +189,7 @@
       shareDropHint: 'Uses local paths. Files are not copied.',
       startShare: 'Start',
       port: 'Port',
+      sharedContent: 'Shared content',
       sharedList: 'Shared',
       sharedDirectories: 'Shared folders',
       directoryBrowse: 'Browse folders',
@@ -223,13 +228,16 @@
       directoryUploadDone: 'Uploaded',
       directoryUploadFailed: 'Upload failed. Retry.',
       directoryRetry: 'Retry',
+      directoryRefresh: 'Refresh',
       directoryReadFailed: 'Folder could not be read. Refresh and retry.',
       directoryName: 'Name',
       directorySize: 'Size',
       directoryModified: 'Modified',
+      directoryItemSingular: 'item',
       directoryItems: 'items',
       directoryLimitHint: 'Showing up to {limit} items',
       directoryLive: 'live sync',
+      directoryRootSingular: 'shared root',
       directoryRoots: 'shared roots',
       directoryUnavailableShort: 'unavailable',
       directoryUnavailableAll: 'All shared folders are unavailable',
@@ -342,6 +350,7 @@
 
   const browserLanguage =
     navigator.language
+    || (Array.isArray(navigator.languages) && navigator.languages[0])
     || '';
   const language = browserLanguage.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en-US';
 
@@ -372,6 +381,9 @@
     });
     document.querySelectorAll('[data-i18n-aria-label]').forEach((element) => {
       element.setAttribute('aria-label', t(element.dataset.i18nAriaLabel));
+    });
+    document.querySelectorAll('[data-i18n-title]').forEach((element) => {
+      element.setAttribute('title', t(element.dataset.i18nTitle));
     });
     attr('#clientQrButton', 'aria-label', 'qrPreview');
     attr('#clientAddressSelect', 'aria-label', 'chooseAddress');

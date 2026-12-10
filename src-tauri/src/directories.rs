@@ -16,6 +16,8 @@ use tokio::{
 };
 use uuid::Uuid;
 
+use crate::localization::tr;
+
 #[derive(Debug, Clone)]
 pub struct DirectoryError {
     pub code: &'static str,
@@ -65,13 +67,16 @@ impl DirectoryError {
         }
     }
 
-    pub(crate) fn from_io(error: std::io::Error, context: &str) -> Self {
+    pub(crate) fn from_io(error: std::io::Error, context_key: &str) -> Self {
+        let context = tr(context_key, &[]);
         match error.kind() {
-            std::io::ErrorKind::NotFound => Self::not_found(format!("{context}: 目录不存在")),
-            std::io::ErrorKind::PermissionDenied => {
-                Self::permission(format!("{context}: 没有访问权限"))
+            std::io::ErrorKind::NotFound => {
+                Self::not_found(tr("dir_io_not_found", &[("context", context)]))
             }
-            _ => Self::read_failed(format!("{context}: 目录读取失败")),
+            std::io::ErrorKind::PermissionDenied => {
+                Self::permission(tr("dir_io_permission_denied", &[("context", context)]))
+            }
+            _ => Self::read_failed(tr("dir_io_read_failed", &[("context", context)])),
         }
     }
 }
@@ -265,7 +270,12 @@ impl DirectoryManager {
             });
         persist_access(&self.access_path, &self.access_backup_path, next.as_ref())
             .await
-            .map_err(|error| DirectoryError::read_failed(format!("目录密码配置保存失败: {error}")))?;
+            .map_err(|error| {
+                DirectoryError::read_failed(tr(
+                    "dir_password_save_failed",
+                    &[("error", error.to_string())],
+                ))
+            })?;
         *self.access.lock().await = next;
         self.used_nonces.lock().await.clear();
         let info = self.access_info().await;
@@ -289,24 +299,24 @@ impl DirectoryManager {
             return Ok(());
         };
         if nonce.is_empty() || nonce.len() > 160 {
-            return Err(DirectoryError::unauthorized("目录访问签名无效"));
+            return Err(DirectoryError::unauthorized(tr("dir_signature_invalid", &[])));
         }
         let key = BASE64
             .decode(access.secret)
-            .map_err(|_| DirectoryError::unauthorized("目录访问签名无效"))?;
+            .map_err(|_| DirectoryError::unauthorized(tr("dir_signature_invalid", &[])))?;
         let message = format!("{method}\n{path}\n{nonce}");
         let expected = hmac_sha256(&key, message.as_bytes());
         let provided = BASE64
             .decode(signature)
-            .map_err(|_| DirectoryError::unauthorized("目录访问签名无效"))?;
+            .map_err(|_| DirectoryError::unauthorized(tr("dir_signature_invalid", &[])))?;
         if !constant_time_equal(&expected, &provided) {
-            return Err(DirectoryError::unauthorized("目录访问密码错误或签名无效"));
+            return Err(DirectoryError::unauthorized(tr("dir_auth_invalid", &[])));
         }
         let mut used_nonces = self.used_nonces.lock().await;
         let now = Instant::now();
         used_nonces.retain(|_, timestamp| now.duration_since(*timestamp) < Duration::from_secs(300));
         if used_nonces.insert(nonce.to_string(), now).is_some() {
-            return Err(DirectoryError::unauthorized("目录访问签名已使用"));
+            return Err(DirectoryError::unauthorized(tr("dir_signature_replayed", &[])));
         }
         Ok(())
     }
@@ -344,12 +354,12 @@ impl DirectoryManager {
     pub async fn add(&self, path: PathBuf) -> Result<PublicDirectory, DirectoryError> {
         let canonical = fs::canonicalize(&path)
             .await
-            .map_err(|error| DirectoryError::from_io(error, "共享目录"))?;
+            .map_err(|error| DirectoryError::from_io(error, "dir_ctx_shared"))?;
         let metadata = fs::metadata(&canonical)
             .await
-            .map_err(|error| DirectoryError::from_io(error, "共享目录"))?;
+            .map_err(|error| DirectoryError::from_io(error, "dir_ctx_shared"))?;
         if !metadata.is_dir() {
-            return Err(DirectoryError::not_folder("选择的路径不是目录"));
+            return Err(DirectoryError::not_folder(tr("dir_not_a_folder", &[])));
         }
 
         let path_string = canonical.to_string_lossy().to_string();
@@ -378,7 +388,10 @@ impl DirectoryManager {
         entries.push(entry);
         if let Err(error) = persist_entries(&self.data_path, &self.backup_path, &entries).await {
             entries.pop();
-            return Err(DirectoryError::read_failed(format!("目录配置保存失败: {error}")));
+            return Err(DirectoryError::read_failed(tr(
+                "dir_config_save_failed",
+                &[("error", error.to_string())],
+            )));
         }
         let directory_id = entries.last().map(|value| value.id.clone()).unwrap_or_default();
         drop(entries);
@@ -396,13 +409,16 @@ impl DirectoryManager {
         let directory_id = removed.as_ref().map(|entry| entry.id.clone()).unwrap_or_default();
         entries.retain(|entry| entry.id != id);
         if entries.len() == before {
-            return Err(DirectoryError::not_found("共享目录不存在"));
+            return Err(DirectoryError::not_found(tr("dir_not_found", &[])));
         }
         if let Err(error) = persist_entries(&self.data_path, &self.backup_path, &entries).await {
             if let Some(entry) = removed {
                 entries.push(entry);
             }
-            return Err(DirectoryError::read_failed(format!("目录配置保存失败: {error}")));
+            return Err(DirectoryError::read_failed(tr(
+                "dir_config_save_failed",
+                &[("error", error.to_string())],
+            )));
         }
         drop(entries);
         self.emit(DirectoryEvent {
@@ -418,7 +434,7 @@ impl DirectoryManager {
             .iter()
             .find(|entry| entry.id == id)
             .map(|entry| PathBuf::from(&entry.path))
-            .ok_or_else(|| DirectoryError::not_found("共享目录不存在"))
+            .ok_or_else(|| DirectoryError::not_found(tr("dir_not_found", &[])))
     }
 
     pub async fn list_entries(
@@ -429,9 +445,9 @@ impl DirectoryManager {
         let resolved = self.resolve(id, relative_path).await?;
         let metadata = fs::metadata(&resolved.absolute)
             .await
-            .map_err(|error| DirectoryError::from_io(error, "目录内容"))?;
+            .map_err(|error| DirectoryError::from_io(error, "dir_ctx_contents"))?;
         if !metadata.is_dir() {
-            return Err(DirectoryError::not_folder("当前路径不是目录"));
+            return Err(DirectoryError::not_folder(tr("dir_current_not_a_folder", &[])));
         }
 
         let mut entries = read_directory_entries(&resolved.root, &resolved.absolute).await?;
@@ -452,7 +468,7 @@ impl DirectoryManager {
         let directory = self
             .public_directory(id)
             .await
-            .ok_or_else(|| DirectoryError::not_found("共享目录不存在"))?;
+            .ok_or_else(|| DirectoryError::not_found(tr("dir_not_found", &[])))?;
 
         Ok(DirectoryListing {
             directory,
@@ -479,18 +495,18 @@ impl DirectoryManager {
                 .iter()
                 .find(|entry| entry.id == id)
                 .cloned()
-                .ok_or_else(|| DirectoryError::not_found("共享目录不存在"))?
+                .ok_or_else(|| DirectoryError::not_found(tr("dir_not_found", &[])))?
         };
         let root = fs::canonicalize(&entry.path)
             .await
-            .map_err(|error| DirectoryError::from_io(error, "共享目录"))?;
+            .map_err(|error| DirectoryError::from_io(error, "dir_ctx_shared"))?;
         let relative = validate_relative_path(relative_path)?;
         let candidate = root.join(&relative);
         let absolute = fs::canonicalize(&candidate)
             .await
-            .map_err(|error| DirectoryError::from_io(error, "目录内容"))?;
+            .map_err(|error| DirectoryError::from_io(error, "dir_ctx_contents"))?;
         if !absolute.starts_with(&root) {
-            return Err(DirectoryError::invalid("目录路径超出共享范围"));
+            return Err(DirectoryError::invalid(tr("dir_out_of_root", &[])));
         }
         Ok(ResolvedPath {
             directory_id: entry.id,
@@ -517,11 +533,11 @@ pub struct ResolvedPath {
 fn validate_relative_path(value: &str) -> Result<PathBuf, DirectoryError> {
     let path = Path::new(value);
     if path.is_absolute() || value.contains('\0') {
-        return Err(DirectoryError::invalid("目录路径无效"));
+        return Err(DirectoryError::invalid(tr("dir_path_invalid", &[])));
     }
     for component in path.components() {
         if matches!(component, Component::ParentDir | Component::RootDir | Component::Prefix(_)) {
-            return Err(DirectoryError::invalid("目录路径无效"));
+            return Err(DirectoryError::invalid(tr("dir_path_invalid", &[])));
         }
     }
     Ok(path.to_path_buf())
@@ -545,13 +561,13 @@ async fn read_directory_entries(
 ) -> Result<Vec<PublicDirectoryEntry>, DirectoryError> {
     let mut reader = fs::read_dir(directory)
         .await
-        .map_err(|error| DirectoryError::from_io(error, "目录内容"))?;
+        .map_err(|error| DirectoryError::from_io(error, "dir_ctx_contents"))?;
     let mut entries = Vec::new();
 
     while let Some(entry) = reader
         .next_entry()
         .await
-        .map_err(|error| DirectoryError::from_io(error, "目录内容"))?
+        .map_err(|error| DirectoryError::from_io(error, "dir_ctx_contents"))?
     {
         let path = entry.path();
         let name = entry.file_name().to_string_lossy().to_string();

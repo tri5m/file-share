@@ -438,7 +438,7 @@
       return;
     }
     if (state.clientError) {
-      root.innerHTML = `<div class="directory-empty"><strong>${escapeHtml(state.clientError)}</strong><p>${t('directoryRetryHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
+      root.innerHTML = `<div class="directory-empty"><strong>${escapeHtml(state.clientError)}</strong><p>${t('directoryRetryHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('directoryRefresh')}</button></div>`;
       return;
     }
     if (!state.roots.length) {
@@ -446,7 +446,7 @@
       return;
     }
     if (!state.roots.some((item) => item.available)) {
-      root.innerHTML = `<div class="directory-empty"><strong>${t('directoryUnavailableAll')}</strong><p>${t('directoryUnavailableAllHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('refreshPage')}</button></div>`;
+      root.innerHTML = `<div class="directory-empty"><strong>${t('directoryUnavailableAll')}</strong><p>${t('directoryUnavailableAllHint')}</p><button type="button" class="secondary directory-retry-button" data-directory-action="refresh">${t('directoryRefresh')}</button></div>`;
       return;
     }
     if (!state.listing) {
@@ -478,7 +478,7 @@
       <div class="directory-browser-toolbar">
         <select id="directoryRootSelect" class="directory-root-select" aria-label="${t('chooseDirectory')}">${rootOptions}</select>
         <div class="directory-toolbar-actions">
-          <button type="button" class="directory-toolbar-button" data-directory-action="refresh">↻ ${t('refreshPage')}</button>
+          <button type="button" class="directory-toolbar-button" data-directory-action="refresh">↻ ${t('directoryRefresh')}</button>
           <button type="button" class="directory-toolbar-button primary" data-directory-action="upload"${state.shareEnded ? ' disabled' : ''}>↑ ${t('directoryUpload')}</button>
           <input id="directoryFileInput" type="file" multiple hidden>
         </div>
@@ -488,7 +488,7 @@
         <div class="directory-browser-row directory-browser-header"><span>${t('directoryName')}</span><span>${t('directorySize')}</span><span>${t('directoryModified')}</span><span></span></div>
         ${parent}${entries}
       </div>
-      <div class="directory-browser-footer"><span>● ${listing.entries.length} ${t('directoryItems')} · ${t('directoryLive')}${listing.truncated ? ` · ${t('directoryLimitHint', { limit: 500 })}` : ''}</span><span>${availableRoots.length} ${t('directoryRoots')}</span></div>
+      <div class="directory-browser-footer"><span>● ${listing.entries.length} ${t(listing.entries.length === 1 ? 'directoryItemSingular' : 'directoryItems')} · ${t('directoryLive')}${listing.truncated ? ` · ${t('directoryLimitHint', { limit: 500 })}` : ''}</span><span>${availableRoots.length} ${t(availableRoots.length === 1 ? 'directoryRootSingular' : 'directoryRoots')}</span></div>
       ${renderUploadTray()}
     `;
   }

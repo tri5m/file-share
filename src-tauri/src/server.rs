@@ -657,10 +657,10 @@ async fn download_directory(
         .map_err(directory_error)?;
     let mut file = File::open(&resolved.absolute)
         .await
-        .map_err(|error| directory_error(DirectoryError::from_io(error, "文件")))?;
+        .map_err(|error| directory_error(DirectoryError::from_io(error, "dir_ctx_file")))?;
     let metadata = file.metadata().await.map_err(AppError::from)?;
     if !metadata.is_file() {
-        return Err(AppError::bad_request("目录不能下载"));
+        return Err(AppError::bad_request(tr("dir_cannot_download", &[])));
     }
     let file_size = metadata.len();
     let name = resolved
@@ -754,7 +754,7 @@ async fn directory_upload(
         .map_err(directory_error)?;
     let metadata = fs::metadata(&resolved.absolute).await.map_err(AppError::from)?;
     if !metadata.is_dir() {
-        return Err(AppError::bad_request("当前路径不是目录"));
+        return Err(AppError::bad_request(tr("dir_current_not_a_folder", &[])));
     }
 
     let mut pending_uploads = Vec::new();
