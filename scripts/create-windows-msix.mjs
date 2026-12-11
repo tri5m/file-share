@@ -182,12 +182,13 @@ function main() {
   const assetsDir = join(stageDir, 'Assets');
   mkdirSync(assetsDir, { recursive: true });
 
-  // 2. 拷贝微软商店磁贴与列表必需的图标资产
+  // 2. 拷贝微软商店磁贴与列表必需的图标资产（包含大磁贴必需配对的 Wide310x150Logo.png）
   const requiredIcons = [
     'StoreLogo.png',
     'Square44x44Logo.png',
     'Square71x71Logo.png',
     'Square150x150Logo.png',
+    'Wide310x150Logo.png',
     'Square310x310Logo.png'
   ];
   for (const iconName of requiredIcons) {
