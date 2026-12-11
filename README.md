@@ -22,6 +22,8 @@ FileShare 是一个面向局域网的轻量文件与文本共享工具，用来�
 
 [GitHub Releases](https://github.com/tri5m/file-share/releases)
 
+Windows 用户也可以直接前往微软商店下载安装：[Microsoft Store](https://apps.microsoft.com/detail/9N4P5WGWBS15)
+
 macOS 如果提示“FileShare 已损坏，无法打开”，通常是因为应用未签名或未公证。可以先把应用拖到 `/Applications`，然后打开 macOS 自带的「终端」应用，在终端窗口中执行：
 
 ```bash
