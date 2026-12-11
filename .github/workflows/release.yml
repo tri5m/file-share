@@ -225,12 +225,21 @@ jobs:
           path: ${{ matrix.artifact_path }}
           if-no-files-found: error
 
+      - name: Prepare release body with SignPath Code Signing Policy
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: |
+          cp "docs/changelists/${GITHUB_REF_NAME}.md" "$RUNNER_TEMP/release-body.md"
+          if ! grep -qi "signpath" "$RUNNER_TEMP/release-body.md"; then
+            printf '\n## Code Signing Policy\n\nFree code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/).\n\nSee the [FileShare Code Signing Policy](https://github.com/tri5m/file-share#code-signing-policy) and [Privacy Policy](https://github.com/tri5m/file-share/blob/main/PRIVACY.md) for build provenance, roles, and privacy details.\n' >> "$RUNNER_TEMP/release-body.md"
+          fi
+
       - name: Upload release assets
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
           files: ${{ matrix.release_artifact_path || matrix.artifact_path }}
-          body_path: docs/changelists/${{ github.ref_name }}.md
+          body_path: ${{ runner.temp }}/release-body.md
           prerelease: ${{ contains(github.ref_name, 'rc') }}
 
   build-msix:
