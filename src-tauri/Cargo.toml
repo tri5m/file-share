@@ -6,6 +6,12 @@ authors = ["Trifolium Wang <trifolium.wang@gmail.com>"]
 license = "MIT"
 edition = "2021"
 
+[features]
+# 默认开启内置在线更新（用于 GitHub Release 独立安装包）；
+# 微软商店 MSIX 渠道使用 --no-default-features 编译，由应用商店统一托管更新。
+default = ["updater"]
+updater = ["dep:tauri-plugin-updater"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -24,7 +30,7 @@ rfd = "0.15"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["image-png", "tray-icon"] }
-tauri-plugin-updater = "2"
+tauri-plugin-updater = { version = "2", optional = true }
 tempfile = "3"
 tokio = { version = "1", features = ["fs", "macros", "net", "rt-multi-thread", "sync"] }
 tokio-util = { version = "0.7", features = ["io"] }

@@ -5,12 +5,24 @@ on:
     tags:
       - "v*"
   workflow_dispatch:
+    inputs:
+      ms_store_only:
+        description: "仅构建微软商店 MSIX 安装包（跳过常规全平台构建）"
+        required: false
+        default: false
+        type: boolean
+      ms_store_display_name:
+        description: "可选：覆盖微软商店应用显示名称（留空则使用 msstore.json 配置）"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: write
 
 jobs:
   build:
+    if: ${{ github.event_name != 'workflow_dispatch' || inputs.ms_store_only != true }}
     name: Build ${{ matrix.label }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -220,3 +232,55 @@ jobs:
           files: ${{ matrix.release_artifact_path || matrix.artifact_path }}
           body_path: docs/changelists/${{ github.ref_name }}.md
           prerelease: ${{ contains(github.ref_name, 'rc') }}
+
+  build-msix:
+    name: Build Windows x64 MSIX (Microsoft Store)
+    if: ${{ !contains(github.ref_name, 'rc') }}
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          key: x86_64-pc-windows-msvc-msstore
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify MSIX script and run tests without updater
+        shell: bash
+        run: |
+          node --check scripts/create-windows-msix.mjs
+          cargo test --locked --no-default-features --manifest-path src-tauri/Cargo.toml
+
+      - name: Build Microsoft Store binary (updater disabled)
+        run: npx tauri build --target x86_64-pc-windows-msvc --no-bundle --config src-tauri/tauri.microsoftstore.conf.json -- --no-default-features
+
+      - name: Package MSIX for Microsoft Store
+        env:
+          MS_STORE_IDENTITY_NAME: ${{ vars.MS_STORE_IDENTITY_NAME }}
+          MS_STORE_PUBLISHER: ${{ vars.MS_STORE_PUBLISHER }}
+          MS_STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.MS_STORE_PUBLISHER_DISPLAY_NAME }}
+          MS_STORE_DISPLAY_NAME: ${{ inputs.ms_store_display_name || vars.MS_STORE_DISPLAY_NAME }}
+        run: node scripts/create-windows-msix.mjs --target x86_64-pc-windows-msvc --out-dir release-assets
+
+      - name: Upload Microsoft Store MSIX artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fileshare-windows-msix
+          path: release-assets/*.msix
+          if-no-files-found: error

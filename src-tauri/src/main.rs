@@ -17,8 +17,9 @@ use std::{fs::OpenOptions, os::fd::AsRawFd};
 use std::{
     path::{Path, PathBuf},
     sync::Mutex,
-    time::Duration,
 };
+#[cfg(feature = "updater")]
+use std::time::Duration;
 #[cfg(target_os = "macos")]
 use tauri::ActivationPolicy;
 use tauri::{
@@ -32,6 +33,7 @@ use tokio::io::AsyncWriteExt;
 const DEFAULT_PORT: u16 = 5421;
 const MAX_PATHLESS_PASTED_ADMIN_FILE_BYTES: usize = 50 * 1024 * 1024;
 const TRAY_TOGGLE_SHARE_ID: &str = "toggle-share";
+#[cfg(feature = "updater")]
 const TRAY_CHECK_UPDATE_ID: &str = "check-update";
 #[cfg(target_os = "windows")]
 const TRAY_ABOUT_ID: &str = "about";
@@ -42,6 +44,7 @@ struct ServerState {
     lifecycle: tokio::sync::Mutex<()>,
     info: Mutex<Option<server::ServerInfo>>,
     preferred_port: Mutex<u16>,
+    #[cfg(feature = "updater")]
     update_available: Mutex<bool>,
     tray_menu: Mutex<Option<TrayMenuItems>>,
 }
@@ -77,6 +80,7 @@ impl Drop for InstanceGuard {
 
 struct TrayMenuItems {
     toggle_share: MenuItem<Wry>,
+    #[cfg(feature = "updater")]
     check_update: MenuItem<Wry>,
     tray: TrayIcon<Wry>,
 }
@@ -403,11 +407,20 @@ fn server_status(
         .map(|info| info.clone())
 }
 
+#[cfg(feature = "updater")]
 #[tauri::command]
 async fn check_for_updates(app: AppHandle) -> Result<(), String> {
     check_for_updates_inner(app).await
 }
 
+// 商店构建（关闭 updater 特性）时保留命令签名以兼容统一 handler 注册，但不包含任何外部下载更新逻辑
+#[cfg(not(feature = "updater"))]
+#[tauri::command]
+async fn check_for_updates() -> Result<(), String> {
+    Ok(())
+}
+
+#[cfg(feature = "updater")]
 #[tauri::command]
 fn has_update_available(state: tauri::State<'_, ServerState>) -> Result<bool, String> {
     state
@@ -415,6 +428,13 @@ fn has_update_available(state: tauri::State<'_, ServerState>) -> Result<bool, St
         .lock()
         .map_err(|error| error.to_string())
         .map(|value| *value)
+}
+
+// 商店构建固定返回 false，使前端无需改动即可自动静默跳过更新横幅提示
+#[cfg(not(feature = "updater"))]
+#[tauri::command]
+fn has_update_available() -> Result<bool, String> {
+    Ok(false)
 }
 
 #[tauri::command]
@@ -452,12 +472,13 @@ fn main() {
             return;
         }
     };
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .manage(instance_guard)
         .manage(ServerState {
             lifecycle: tokio::sync::Mutex::new(()),
             info: Mutex::new(None),
             preferred_port: Mutex::new(DEFAULT_PORT),
+            #[cfg(feature = "updater")]
             update_available: Mutex::new(false),
             tray_menu: Mutex::new(None),
         })
@@ -484,8 +505,12 @@ fn main() {
             check_for_updates,
             has_update_available,
             set_preferred_port
-        ])
-        .plugin(tauri_plugin_updater::Builder::new().build())
+        ]);
+    // 仅在启用 updater 特性（独立安装包渠道）时注册内置更新插件；微软商店版由商店托管更新
+    #[cfg(feature = "updater")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .setup(|app| {
             tauri::WebviewWindowBuilder::new(
                 app,
@@ -513,12 +538,15 @@ fn main() {
                 })?;
             }
 
-            // 启动时在后台检查更新
-            let app_handle = app.handle().clone();
-            tauri::async_runtime::spawn(async move {
-                tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
-                let _ = check_for_updates_on_startup(app_handle).await;
-            });
+            // 启动时在后台检查更新（微软商店构建关闭 updater 后不发起任何外部更新请求）
+            #[cfg(feature = "updater")]
+            {
+                let app_handle = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    tokio::time::sleep(tokio::time::Duration::from_secs(3)).await;
+                    let _ = check_for_updates_on_startup(app_handle).await;
+                });
+            }
 
             Ok(())
         })
@@ -569,6 +597,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
+    #[cfg(feature = "updater")]
     let check_update = MenuItem::with_id(
         app,
         TRAY_CHECK_UPDATE_ID,
@@ -586,10 +615,14 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         None::<&str>,
     )?;
     let quit = MenuItem::with_id(app, TRAY_QUIT_ID, tr("quit", &[]), true, None::<&str>)?;
-    #[cfg(target_os = "windows")]
+    #[cfg(all(target_os = "windows", feature = "updater"))]
     let menu = Menu::with_items(app, &[&show, &toggle_share, &check_update, &about, &quit])?;
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(target_os = "windows", not(feature = "updater")))]
+    let menu = Menu::with_items(app, &[&show, &toggle_share, &about, &quit])?;
+    #[cfg(all(not(target_os = "windows"), feature = "updater"))]
     let menu = Menu::with_items(app, &[&show, &toggle_share, &check_update, &quit])?;
+    #[cfg(all(not(target_os = "windows"), not(feature = "updater")))]
+    let menu = Menu::with_items(app, &[&show, &toggle_share, &quit])?;
     let icon = platform_tray_icon().or_else(|| app.default_window_icon().cloned());
 
     let mut tray = TrayIconBuilder::new()
@@ -615,6 +648,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
                     }
                 });
             }
+            #[cfg(feature = "updater")]
             TRAY_CHECK_UPDATE_ID => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
@@ -648,6 +682,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
     if let Ok(mut tray_menu) = app.state::<ServerState>().tray_menu.lock() {
         *tray_menu = Some(TrayMenuItems {
             toggle_share: toggle_share.clone(),
+            #[cfg(feature = "updater")]
             check_update: check_update.clone(),
             tray,
         });
@@ -883,6 +918,7 @@ fn set_tray_share_running(app: &AppHandle, running: bool) {
     }
 }
 
+#[cfg(feature = "updater")]
 async fn check_for_updates_on_startup(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
 
@@ -909,6 +945,7 @@ async fn check_for_updates_on_startup(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+#[cfg(feature = "updater")]
 async fn check_for_updates_inner(app: AppHandle) -> Result<(), String> {
     use tauri_plugin_updater::UpdaterExt;
 
@@ -1011,6 +1048,7 @@ async fn check_for_updates_inner(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+#[cfg(feature = "updater")]
 fn set_tray_update_checking(app: &AppHandle, checking: bool) {
     let check_update = app
         .state::<ServerState>()
@@ -1041,6 +1079,7 @@ fn show_about_dialog(app: &AppHandle) {
     );
 }
 
+#[cfg(any(feature = "updater", target_os = "windows"))]
 fn show_message(level: rfd::MessageLevel, title: &str, description: &str) {
     let _ = rfd::MessageDialog::new()
         .set_level(level)

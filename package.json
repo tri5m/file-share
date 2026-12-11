@@ -8,6 +8,7 @@
   "scripts": {
     "dev": "tauri dev",
     "build": "tauri build",
+    "build:msstore": "tauri build --no-bundle --config src-tauri/tauri.microsoftstore.conf.json -- --no-default-features && node scripts/create-windows-msix.mjs",
     "version:set": "node scripts/set-version.mjs"
   },
   "devDependencies": {
