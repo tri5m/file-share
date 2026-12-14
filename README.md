@@ -18,21 +18,18 @@ FileShare 是一个面向局域网的轻量文件与文本共享工具，用来�
 
 ## 下载
 
-如果你只是想直接使用应用，请前往 GitHub Releases 页面下载已经打包好的安装包：
+- 如果你只是想直接使用应用，请前往 GitHub Releases 页面下载已经打包好的安装包：
+  [GitHub Releases](https://github.com/tri5m/file-share/releases)
+- Windows 用户也可以直接前往微软商店下载安装：[Microsoft Store](https://apps.microsoft.com/detail/9N4P5WGWBS15)
+- macOS 如果提示“FileShare 已损坏，无法打开”，通常是因为应用未签名或未公证。可以先把应用拖到 `/Applications`，然后打开 macOS 自带的「终端」应用，在终端窗口中执行：
 
-[GitHub Releases](https://github.com/tri5m/file-share/releases)
+  ```bash
+  xattr -dr com.apple.quarantine /Applications/FileShare.app
+  ```
 
-Windows 用户也可以直接前往微软商店下载安装：[Microsoft Store](https://apps.microsoft.com/detail/9N4P5WGWBS15)
+  执行完成后，再重新打开应用。
 
-macOS 如果提示“FileShare 已损坏，无法打开”，通常是因为应用未签名或未公证。可以先把应用拖到 `/Applications`，然后打开 macOS 自带的「终端」应用，在终端窗口中执行：
-
-```bash
-xattr -dr com.apple.quarantine /Applications/FileShare.app
-```
-
-执行完成后，再重新打开应用。
-
-macOS `.dmg` 安装包内也会附带一个名为“损坏修复”的可执行文件。把 `FileShare.app` 拖到 `/Applications` 后，也可以双击这个文件完成同样的修复。
+  macOS `.dmg` 安装包内也会附带一个名为“损坏修复”的可执行文件。把 `FileShare.app` 拖到 `/Applications` 后，也可以双击这个文件完成同样的修复。
 
 ### Code Signing Policy
 
