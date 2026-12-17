@@ -137,12 +137,20 @@ function resolveExecutablePath() {
 }
 
 /**
- * 在 Windows 环境中自动检索 Windows 10/11 SDK 自带的 makeappx.exe
+ * 在 Windows 环境中自动检索 Windows 10/11 SDK 自带工具（如 makeappx.exe、makepri.exe）
  */
-function resolveMakeAppxPath() {
-  const fromEnv = (process.env.MAKEAPPX_PATH || '').trim();
+function resolveSdkToolPath(toolName, envKey, preferredDir = '') {
+  const fromEnv = (process.env[envKey] || '').trim();
   if (fromEnv && existsSync(fromEnv)) {
     return fromEnv;
+  }
+
+  // 优先复用与已定位 SDK 工具相同的目录，保证 makeappx 与 makepri 版本一致
+  if (preferredDir) {
+    const siblingCandidate = join(preferredDir, toolName);
+    if (existsSync(siblingCandidate)) {
+      return siblingCandidate;
+    }
   }
 
   const programFilesX86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)';
@@ -157,7 +165,7 @@ function resolveMakeAppxPath() {
 
     for (const versionDir of versionDirs) {
       for (const toolArch of ['x64', 'x86', 'arm64']) {
-        const candidate = join(sdkBinRoot, versionDir, toolArch, 'makeappx.exe');
+        const candidate = join(sdkBinRoot, versionDir, toolArch, toolName);
         if (existsSync(candidate)) {
           return candidate;
         }
@@ -165,12 +173,12 @@ function resolveMakeAppxPath() {
     }
   }
 
-  const ackCandidate = join(programFilesX86, 'Windows Kits', '10', 'App Certification Kit', 'makeappx.exe');
+  const ackCandidate = join(programFilesX86, 'Windows Kits', '10', 'App Certification Kit', toolName);
   if (existsSync(ackCandidate)) {
     return ackCandidate;
   }
 
-  return 'makeappx.exe';
+  return toolName;
 }
 
 function main() {
@@ -182,14 +190,23 @@ function main() {
   const assetsDir = join(stageDir, 'Assets');
   mkdirSync(assetsDir, { recursive: true });
 
-  // 2. 拷贝微软商店磁贴与列表必需的图标资产（包含大磁贴必需配对的 Wide310x150Logo.png）
+  // 2. 拷贝微软商店磁贴、列表图标及任务栏无底板（unplated）图标资产
+  // 说明：Windows 10/11 任务栏展示 MSIX 应用图标时，若缺少 targetsize-*_altform-unplated 变体，
+  // 系统会强制在 Square44x44Logo 外层叠加一层跟随系统强调色的方形底板；
+  // 同时提供 altform-lightunplated 以适配 Windows 浅色任务栏主题。
+  const unplatedSizes = [16, 24, 32, 48, 256];
+  const unplatedIcons = unplatedSizes.flatMap((size) => [
+    `Square44x44Logo.targetsize-${size}_altform-unplated.png`,
+    `Square44x44Logo.targetsize-${size}_altform-lightunplated.png`
+  ]);
   const requiredIcons = [
     'StoreLogo.png',
     'Square44x44Logo.png',
     'Square71x71Logo.png',
     'Square150x150Logo.png',
     'Wide310x150Logo.png',
-    'Square310x310Logo.png'
+    'Square310x310Logo.png',
+    ...unplatedIcons
   ];
   for (const iconName of requiredIcons) {
     const srcIcon = resolve(root, 'src-tauri/icons', iconName);
@@ -229,14 +246,34 @@ function main() {
     throw new Error('生成 .msix 安装包需要在 Windows 环境运行 makeappx.exe（非 Windows 环境请使用 --stage-only 校验）');
   }
 
-  // 4. 拷贝主程序可执行文件并调用 MakeAppx 打包
+  // 4. 拷贝主程序可执行文件，生成 resources.pri 资源索引，并调用 MakeAppx 打包
   const exePath = resolveExecutablePath();
   copyFileSync(exePath, join(stageDir, 'fileshare.exe'));
 
   const outputMsixPath = join(outDir, `FileShare_${semver}_${config.arch}_msstore.msix`);
   mkdirSync(dirname(outputMsixPath), { recursive: true });
 
-  const makeAppx = resolveMakeAppxPath();
+  const makeAppx = resolveSdkToolPath('makeappx.exe', 'MAKEAPPX_PATH');
+  const makePri = resolveSdkToolPath('makepri.exe', 'MAKEPRI_PATH', dirname(makeAppx));
+
+  // 生成 resources.pri 以便 Windows MRT 识别 Assets 下的 targetsize / altform-unplated 限定符图标；
+  // priconfig.xml 放在 stageDir 之外，避免被打包进最终 .msix。
+  const priConfigPath = resolve(root, 'src-tauri/target/msix-priconfig.xml');
+  const priOutPath = join(stageDir, 'resources.pri');
+  console.log(`[MSIX] 使用资源索引工具: ${makePri}`);
+  try {
+    execFileSync(makePri, ['createconfig', '/cf', priConfigPath, '/dq', 'zh-CN', '/pv', '10.0.0', '/o'], {
+      stdio: 'inherit'
+    });
+    execFileSync(
+      makePri,
+      ['new', '/pr', stageDir, '/cf', priConfigPath, '/mn', manifestOutPath, '/of', priOutPath, '/o'],
+      { stdio: 'inherit' }
+    );
+  } finally {
+    rmSync(priConfigPath, { force: true });
+  }
+
   console.log(`[MSIX] 使用打包工具: ${makeAppx}`);
   execFileSync(makeAppx, ['pack', '/o', '/d', stageDir, '/p', outputMsixPath], {
     stdio: 'inherit'
