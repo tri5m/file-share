@@ -194,24 +194,32 @@ function main() {
   // 说明：Windows 10/11 任务栏展示 MSIX 应用图标时，若缺少 targetsize-*_altform-unplated 变体，
   // 系统会强制在 Square44x44Logo 外层叠加一层跟随系统强调色的方形底板；
   // 同时提供 altform-lightunplated 以适配 Windows 浅色任务栏主题。
-  const unplatedSizes = [16, 24, 32, 48, 256];
-  const unplatedIcons = unplatedSizes.flatMap((size) => [
-    `Square44x44Logo.targetsize-${size}_altform-unplated.png`,
-    `Square44x44Logo.targetsize-${size}_altform-lightunplated.png`
-  ]);
-  const requiredIcons = [
+  const baseIcons = [
     'StoreLogo.png',
     'Square44x44Logo.png',
     'Square71x71Logo.png',
     'Square150x150Logo.png',
     'Wide310x150Logo.png',
-    'Square310x310Logo.png',
-    ...unplatedIcons
+    'Square310x310Logo.png'
   ];
-  for (const iconName of requiredIcons) {
+  for (const iconName of baseIcons) {
     const srcIcon = resolve(root, 'src-tauri/icons', iconName);
     if (!existsSync(srcIcon)) {
       throw new Error(`缺少微软商店必需图标文件: ${srcIcon}`);
+    }
+    copyFileSync(srcIcon, join(assetsDir, iconName));
+  }
+
+  // MSIX 专用的任务栏无底板图标独立存放在 src-tauri/msix/Assets/，避免与通用 Tauri 图标混杂
+  const unplatedSizes = [16, 24, 32, 48, 256];
+  const unplatedIcons = unplatedSizes.flatMap((size) => [
+    `Square44x44Logo.targetsize-${size}_altform-unplated.png`,
+    `Square44x44Logo.targetsize-${size}_altform-lightunplated.png`
+  ]);
+  for (const iconName of unplatedIcons) {
+    const srcIcon = resolve(root, 'src-tauri/msix/Assets', iconName);
+    if (!existsSync(srcIcon)) {
+      throw new Error(`缺少微软商店无底板任务栏图标文件: ${srcIcon}`);
     }
     copyFileSync(srcIcon, join(assetsDir, iconName));
   }
